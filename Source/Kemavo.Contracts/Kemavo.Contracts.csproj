@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Shared contracts of the Kemavo CMS core: interfaces, records and enums that let plugins cooperate without referencing each other. First domain: accounts (account events, account closure, personal-data export and erasure for GDPR).</Description>
+    <PackageTags>kemavo;contracts;plugins;accounts;gdpr;account-closure;personal-data</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Zonit.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>
