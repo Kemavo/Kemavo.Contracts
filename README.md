@@ -52,8 +52,8 @@ Rules shared by every event:
   to happen (erasing data, a refund) belongs to the closure contracts below, which are retried.
 - A handler runs after the fact and cannot stop or undo the change.
 - Times are UTC.
-- Some members are personal data; their XML docs say so. A plugin that stores them must erase
-  them in its `IPersonalDataEraser`.
+- Events carry ids, not personal data, so personal data does not spread to every subscriber.
+  The one free-text member, `AccountBlockedEvent.Reason`, may name a person and must not be stored.
 
 ### Account closure and personal data (GDPR art. 15, 17, 20)
 
