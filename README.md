@@ -15,8 +15,8 @@ dotnet add package Kemavo.Contracts --prerelease
 - **One dependency.** [Zonit.Extensions](https://www.nuget.org/packages/Zonit.Extensions) for its
   value objects (for example `Url`). No EF Core, ASP.NET Core or messaging reference: events are
   plain records, published and handled with whatever in-process bus the host uses.
-- **Namespaces by domain.** Today there is one, `Kemavo.Contracts.Accounts`. A new domain gets its
-  own folder and namespace in this package.
+- **Namespaces by domain.** `Kemavo.Contracts.Accounts` and `Kemavo.Contracts.Consents`. A new
+  domain gets its own folder and namespace in this package.
 - **Stable once released.** Public members are not renamed or removed within a major version.
 - **Native AOT and trimming safe.** No reflection; JSON goes through source-generated `JsonTypeInfo<T>`.
 - **Versioning.** The major version follows .NET, as in the Zonit packages: 10.x targets `net10.0`.
@@ -171,6 +171,24 @@ services.TryAddEnumerable(ServiceDescriptor.Scoped<IPersonalDataEraser, WalletsA
 
 The account plugin resolves participants in a fresh DI scope on every run of a phase, so an
 instance never carries state from one call to the next.
+
+## Kemavo.Contracts.Consents
+
+Consents a user gives or refuses (a newsletter, marketing) and the terms they accept, kept by the
+account plugin with every version of the text and every decision. Other plugins only ask.
+
+| member | what |
+|---|---|
+| `IConsents.HasAsync(userId, key)` | does the user hold the consent now |
+| `IConsents.HoldersAsync(key, after, take)` | who holds it now, a page at a time |
+| `ConsentGivenEvent` | a consent was given or the terms accepted |
+| `ConsentWithdrawnEvent` | a consent was withdrawn, also when the account was closed |
+
+A consent is named by its key, a lower-case slug such as `newsletter`. A user holds it when their
+newest decision gives it, no version that asks everyone again has taken effect since, and the
+consent is still in use. Never asked is not consent. Ask right before acting (before every
+mailing), rather than keeping a list: a user can withdraw at any time, and the events are notices,
+not guarantees.
 
 ## License
 

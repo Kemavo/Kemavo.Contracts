@@ -15,7 +15,7 @@
 
   <PropertyGroup>
     <!-- Major follows the .NET version, as in the Zonit packages: 10.x targets net10.0. -->
-    <Version>10.0.0-preview.1</Version>
+    <Version>10.0.0-preview.2</Version>
     <Authors>Kemavo</Authors>
     <Company>Kemavo</Company>
     <Copyright>Copyright (c) 2026 Kemavo</Copyright>
