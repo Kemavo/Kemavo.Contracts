@@ -19,7 +19,7 @@ dotnet add package Kemavo.Contracts --prerelease
   domain gets its own folder and namespace in this package.
 - **Stable once released.** Public members are not renamed or removed within a major version.
 - **Native AOT and trimming safe.** No reflection; JSON goes through source-generated `JsonTypeInfo<T>`.
-- **Versioning.** The major version follows .NET, as in the Zonit packages: 10.x targets `net10.0`.
+- **Versioning.** The major version follows .NET, as in the Zonit packages: 11.x targets `net11.0`.
 
 ## Kemavo.Contracts.Accounts
 

@@ -4,6 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The lowest Zonit.Extensions the contracts need; consumers may use any later version. -->
-    <PackageVersion Include="Zonit.Extensions" Version="10.0.0-preview.28" />
+    <PackageVersion Include="Zonit.Extensions" Version="11.0.0-preview.3" />
   </ItemGroup>
 </Project>
