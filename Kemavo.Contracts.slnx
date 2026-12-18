@@ -2,4 +2,7 @@
   <Folder Name="/Source/">
     <Project Path="Source/Kemavo.Contracts/Kemavo.Contracts.csproj" />
   </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Kemavo.Contracts.Tests/Kemavo.Contracts.Tests.csproj" />
+  </Folder>
 </Solution>
