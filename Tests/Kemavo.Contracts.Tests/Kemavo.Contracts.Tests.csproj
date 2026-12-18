@@ -12,9 +12,14 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <!-- Runs the generator in-process for the diagnostic tests. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Source\Kemavo.Contracts\Kemavo.Contracts.csproj" />
+    <!-- As an analyzer, as a consumer gets it from the package (the sample declarations here go through it),
+         and as a reference, for the driver tests. -->
+    <ProjectReference Include="..\..\Source\Kemavo.Contracts.Generators\Kemavo.Contracts.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

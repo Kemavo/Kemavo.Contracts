@@ -6,6 +6,11 @@
     <!-- The lowest Zonit.Extensions the contracts need; consumers may use any later version. -->
     <PackageVersion Include="Zonit.Extensions" Version="11.0.0-preview.3" />
   </ItemGroup>
+  <ItemGroup Label="Source generator">
+    <!-- The Roslyn the .NET 11 SDK ships; a generator cannot reference a newer one than the compiler that loads it. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
+  </ItemGroup>
   <ItemGroup Label="Tests">
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
