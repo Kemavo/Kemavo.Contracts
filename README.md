@@ -11,7 +11,8 @@ dotnet add package Kemavo.Contracts --prerelease
 
 ## Principles
 
-- **Contracts only.** Interfaces, records and enums. Implementations belong to the plugins.
+- **Contracts only.** Interfaces, records and enums, plus the attributes and the bundled source
+  generator that turn notification declarations into definitions. Implementations belong to the plugins.
 - **One dependency.** [Zonit.Extensions](https://www.nuget.org/packages/Zonit.Extensions) for its
   value objects (for example `Url`, `Owner`). No EF Core, ASP.NET Core or messaging reference: events are
   plain records, published and handled with whatever in-process bus the host uses.
@@ -192,130 +193,205 @@ not guarantees.
 
 ## Kemavo.Contracts.Notifications
 
-A plugin says that something happened ("observation Gas was opened"); the *notifications plugin*
-(the one that implements these contracts) decides who gets it, on which channel, and keeps the
-inbox. A plugin that sends never references the notifications plugin, the push plugin or the mail
-plugin: only these contracts.
+A plugin says that something happened ("observation Gas was opened"). The *notifications plugin*
+(the one that implements these contracts) does everything else: it expands organizations and
+projects into members, applies each user's settings, sends the push and the message to the
+user's contact credential in their language, keeps rate limits and costs in check, and stores the
+inbox and the read state. A plugin that sends references only this package.
 
 | contract | who implements | who uses |
 |---|---|---|
-| `NotificationGroup`, `NotificationType`, `INotificationCatalog` | every plugin that sends (declared in code) | the notifications plugin, at startup |
+| `[NotificationGroup]`, `[Notification]` (with the bundled source generator) | every plugin that sends | |
+| `INotificationCatalog` (generated, registered by `services.AddNotifications()`) | generated | the notifications plugin |
 | `INotifications.SendAsync` | the notifications plugin | every plugin that sends |
 | `INotificationInbox` | the notifications plugin | the bell, other plugins |
 | `INotificationPreferences`, `NotificationRules` | the notifications plugin | the settings panel |
 | `INotificationFeed`, `NotificationCreatedEvent`, `NotificationsReadEvent` | the notifications plugin | Razor pages, SignalR, other plugins |
-| `INotificationPushChannel`, `INotificationEmailChannel` | a push plugin, a mail plugin | the notifications plugin |
 
-### Declare groups and types
+### Declare groups and notifications
 
-Types and groups are `static readonly` fields, referenced like constants. Keys are lower-case,
-start with the plugin's name, are unique across all plugins (groups and types share one key space)
-and never change once released. `Title` and `Template` are translation keys; a template has
-numbered placeholders.
+Groups first; groups contain notifications and other groups. Each level gives only its own
+name and the generator joins them into the key: `observation` > `important` > `opened` is
+`observation.important.opened`. Every level has a name (`a-z`, `0-9`, `-`, `_`, up to 64
+characters), a title and an optional description, in English (translation keys); a notification
+also has a template with numbered placeholders. Keys are unique across all plugins (start the
+top-level group with the plugin's name) and never change once released.
 
 ```csharp
-public static class ObservationNotifications
+[NotificationGroup("observation", "Observations", Description = "Market observations you follow",
+    Channels = NotificationChannels.Inbox | NotificationChannels.Push,
+    Configurable = NotificationChannels.Inbox | NotificationChannels.Push | NotificationChannels.Credential)]
+public static partial class ObservationNotifications
 {
-    // Groups first: static fields are initialized in the order they are written.
-    public static readonly NotificationGroup Observations = new("observations", "Observations");
-    public static readonly NotificationGroup Important = new("observations.important", "Important events", Observations);
-
-    public static readonly NotificationType Opened = new("observations.opened", Important, "Observation {0} was {1}")
+    [NotificationGroup("important", "Important events")]
+    public static partial class Important
     {
-        Title = "Observation opened",       // its name in the settings panel
-        Push = ChannelPolicy.OptionalOn,    // Inbox: OptionalOn unless set
-        Email = ChannelPolicy.OptionalOff,
-    };
-
-    public static readonly NotificationType Commented = new("observations.commented", Observations, "{0} commented on {1}");
-
-    public static readonly INotificationCatalog Catalog = new NotificationCatalog(Opened, Commented);
+        [Notification("opened", "Observation opened", "Observation {0} was {1}")]
+        public static partial NotificationType Opened { get; }       // observation.important.opened
+    }
 }
 
-// In the plugin's registration (one catalog per plugin, as one of many; no scanning, AOT-safe):
-services.AddSingleton(ObservationNotifications.Catalog);
+// In the plugin's registration: this assembly's catalog, one of many. No scanning, AOT-safe.
+services.AddNotifications();
 ```
 
-### Channels and policies
+The generator ships in this package. It implements the properties, adds a `Group` property to
+every group class, writes the assembly's `INotificationCatalog` and an internal
+`AddNotifications()` extension. It reports, as compile errors: a bad name (KN0001), a duplicate
+key (KN0002), a notification outside a group (KN0003), a declaration it cannot complete, such as a
+class that is not `static partial` (KN0004), an empty title or template (KN0005), a key over 128
+characters (KN0006) and an unknown channel flag (KN0007).
 
-| channel | what |
+### Channels
+
+| `NotificationChannels` | what |
 |---|---|
 | `Inbox` | the bell, in the app |
 | `Push` | every device of the user (phone, watch, desktop); no setting per device or session |
-| `Email` | the account's address |
+| `Credential` | the user's contact credential: their e-mail address today, perhaps a phone later |
 
-SMS is planned and not offered yet: it is costly. A channel added later is `Off` for every type
-that does not set it.
+Each level sets two flags:
 
-For each type the developer sets every channel to one of:
+- `Channels`: on by default;
+- `Configurable`: the channels the user may change. Any other channel stays at its default.
 
-| `ChannelPolicy` | meaning | default when not set |
+| in `Channels` | in `Configurable` | the channel is |
 |---|---|---|
-| `Off` | never sent | `Push`, `Email` |
-| `OptionalOn` | sent; the user may turn it off | `Inbox` |
-| `OptionalOff` | not sent; the user may turn it on | |
-| `Required` | always sent; the user cannot turn it off (a security e-mail) | |
+| yes | no | required: always sent |
+| yes | yes | on until the user turns it off |
+| no | yes | off until the user turns it on |
+| no | no | never sent |
 
-The user chooses per group (a whole section at once) or per type. `NotificationRules.IsEnabled`
-is the one rule both the notifications plugin and the settings panel use:
+A level that does not set a flag inherits it from its group; one that sets it replaces it.
+`Locked` takes channels out of the inherited (or given) `Configurable`, so one notification can
+keep a channel the group lets users change:
 
-1. `Off` is never sent and `Required` always is; no choice changes them, a group's included.
-2. Otherwise the most specific explicit choice wins: the type, then its group, then that group's
-   parent, up to the top.
-3. No choice on that path: the default (`OptionalOn` on, `OptionalOff` off).
+```csharp
+[NotificationGroup("observation", "Observations",
+    Configurable = NotificationChannels.Inbox | NotificationChannels.Push | NotificationChannels.Credential)]
+public static partial class ObservationNotifications
+{
+    // Push may be changed everywhere in Observations, but not here.
+    [Notification("closed", "Observation closed", "Observation {0} was closed", Locked = NotificationChannels.Push)]
+    public static partial NotificationType Closed { get; }
 
-Rate limits, digests and the cost of e-mail and push belong to the notifications plugin, not to
-the contract or the sender.
+    // Required e-mail: on and locked.
+    [Notification("deleted", "Observation deleted", "Observation {0} was deleted",
+        Channels = NotificationChannels.Inbox | NotificationChannels.Credential, Locked = NotificationChannels.Credential)]
+    public static partial NotificationType Deleted { get; }
+}
+```
+
+At the top, without a group that says otherwise, `Channels` and `Configurable` are both `Inbox`.
+`NotificationRules.Inherit` is the rule.
+
+The user switches a channel for a group (the whole section) or for one notification.
+`NotificationRules.IsEnabled` is the one rule the notifications plugin and the settings panel
+share: a channel outside the notification's `Configurable` stays at its default; otherwise the
+most specific explicit choice wins (the notification, then its group, then that group's parent,
+up to the top); with no choice, the default applies.
+
+These are system notifications (security, payments, the plugins' own events). Marketing and
+unsubscribe links belong to another plugin.
 
 ### Send in one line
 
 ```csharp
-await notifications.SendAsync(ObservationNotifications.Opened, Owner.User(userId), "Gas", "opened");
+await notifications.SendAsync(ObservationNotifications.Important.Opened, Owner.User(userId), "Gas", "opened");
 
-// With a link (relative to where the site is mounted), a subject and the time it happened:
-await notifications.SendAsync(new NotificationRequest(ObservationNotifications.Opened, Owner.Project(projectId), ["Gas", "opened"])
+// Several recipients: users, organizations, projects. A user reached twice gets it once.
+await notifications.SendAsync(ObservationNotifications.Important.Opened, [me, colleague, Owner.Project(projectId)], "Gas", "opened");
+
+// With a link (relative to where the site is mounted), an image for the bell, a subject and a time:
+await notifications.SendAsync(new NotificationRequest(ObservationNotifications.Important.Opened, [me, colleague], ["Gas", "opened"])
 {
     Link = $"observations/{observationId}",
+    Image = observation.IconUrl,
     Subject = $"observation:{observationId}",
     OccurredAt = openedAt,
 });
 ```
 
-The recipient is an `Owner`: a user, or an organization or a project, which reaches their members.
-Each member gets their own copy (own id, own read state) on the channels their own settings allow.
-
 **Arguments are plain strings; the contract does not translate or format.** The code that
 displays a notification translates the template in the reader's culture, decides which arguments
-to translate too, and fills the placeholders. So pass values that read the same in every culture:
-a name as it is (`"Gas"`), a word as its translation key (`"opened"`), a number or date formatted
-invariantly (`count.ToString(CultureInfo.InvariantCulture)`). Arguments are shown to the recipient
-and may name a person: they are stored, never put in the events, and erased with the account.
+to translate too, and fills the placeholders. Pass values that read the same in every culture: a
+name as it is (`"Gas"`), a word as its translation key (`"opened"`), a number or a date formatted
+invariantly (`count.ToString(CultureInfo.InvariantCulture)`). Arguments are shown to the
+recipients and may name a person: they are stored, never put in the events, and erased with the
+account.
 
-### Read, mark read, settings
+### Read and mark read
 
-- `INotificationInbox`: `ListAsync(userId, before, take)` (newest first; pass the last id of a
-  page as `before`), `UnreadCountAsync`, `MarkReadAsync(userId, ids)`, `MarkAllReadAsync`.
-  A `Notification` carries keys and arguments (`Type`, `Group`, `Template`, `Arguments`, `Link`,
-  `Subject`, `Recipient`, `OccurredAt`, `ReadAt`), never rendered text.
-- `INotificationPreferences`: `GetAsync(userId)` returns the tree of groups and types with, per
-  channel, the policy, the explicit choice and the effective state; `SetAsync(userId, key, channel,
-  enabled)` sets a choice, `null` resets it. A non-optional channel of a type cannot be set.
+```csharp
+var page = await inbox.ListAsync(userId, before: null, take: 20);          // newest first
+var next = await inbox.ListAsync(userId, before: page[^1].Id, take: 20);   // the next page
+var unread = await inbox.UnreadCountAsync(userId);
+await inbox.MarkReadAsync(userId, [page[0].Id]);
+await inbox.MarkAllReadAsync(userId);
+```
+
+A `Notification` carries keys and data (`Type`, `Group`, `Template`, `Arguments`, `Link`, `Image`,
+`Subject`, `Recipient`, `OccurredAt`, `ReadAt`), never rendered text.
+
+### Settings
+
+`INotificationPreferences.GetAsync(userId)` returns the tree of groups and notifications. Every
+group and notification has one switch per channel of `NotificationRules.KnownChannels`. A
+notification's switch has `Default`, `Configurable`, the user's `Choice` and the effective
+`Enabled`; a group's switch has its `Choice` and whether any notification beneath it is
+`Configurable`. `SetAsync(userId, key, channel, enabled)` sets a choice; `null` resets it.
+
+```csharp
+foreach (var group in await preferences.GetAsync(userId))
+    foreach (var type in group.Types)
+        foreach (var channel in type.Channels)
+        {
+            // !Configurable && !Default: hide. !Configurable && Default: on and locked. Else: a switch on Enabled.
+        }
+
+await preferences.SetAsync(userId, "observation", NotificationChannels.Push, false);  // the whole group
+await preferences.SetAsync(userId, "observation.important.opened", NotificationChannels.Push, null);  // back to the group or default
+```
 
 ### Live changes
 
 `INotificationFeed.SubscribeAsync(userId, cancellationToken)` is an `IAsyncEnumerable` of changes,
-each with the current unread count, for a Razor page or a SignalR hub. It is not a C# `event` on
-purpose: a closed Blazor circuit unsubscribes by cancelling its token, and no forgotten handler
-keeps it alive. Other plugins can subscribe to `NotificationCreatedEvent` and
-`NotificationsReadEvent` (ids only, same rules as the account events).
+each with the current unread count. It is not a C# `event` on purpose: a closed Blazor circuit
+unsubscribes by cancelling its token, and no forgotten handler keeps it alive.
 
-### Push and e-mail
+```razor
+@implements IDisposable
+@inject INotificationInbox Inbox
+@inject INotificationFeed Feed
 
-A push plugin implements `INotificationPushChannel` and owns the devices; a mail plugin implements
-`INotificationEmailChannel`. The notifications plugin has already applied the policies and the
-user's settings and calls `DeliverAsync(userId, notification, cancellationToken)`; the channel
-renders the template in the user's culture and delivers. Deliveries may be retried, so they are
-idempotent by `Notification.Id`.
+<span class="bell">@unread</span>
+
+@code {
+    [Parameter] public Guid UserId { get; set; }
+    private readonly CancellationTokenSource stop = new();
+    private int unread;
+
+    protected override async Task OnInitializedAsync()
+    {
+        unread = await Inbox.UnreadCountAsync(UserId);
+        _ = ListenAsync();
+    }
+
+    private async Task ListenAsync()
+    {
+        await foreach (var change in Feed.SubscribeAsync(UserId, stop.Token))
+        {
+            unread = change.UnreadCount;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose() => stop.Cancel();
+}
+```
+
+Other plugins can subscribe to `NotificationCreatedEvent` and `NotificationsReadEvent` (ids only,
+the same rules as the account events).
 
 ### Example: Torodeo.Plugins.Observations.Notifications
 
@@ -324,7 +400,7 @@ references `Kemavo.Contracts` and the observations plugin's events, nothing else
 
 ```text
 Torodeo.Plugins.Observations.Notifications/
-  ObservationNotifications.cs      the groups, the types and the catalog (above)
+  ObservationNotifications.cs      the groups and notifications (above)
   ObservationOpenedHandler.cs      ObservationOpenedEvent -> SendAsync
   ServiceCollectionExtensions.cs   registration
 ```
@@ -334,7 +410,7 @@ Torodeo.Plugins.Observations.Notifications/
 internal sealed class ObservationOpenedHandler(INotifications notifications) : IEventHandler<ObservationOpenedEvent>
 {
     public async Task HandleAsync(ObservationOpenedEvent data, CancellationToken cancellationToken)
-        => await notifications.SendAsync(new NotificationRequest(ObservationNotifications.Opened, Owner.Project(data.ProjectId), [data.Name, "opened"])
+        => await notifications.SendAsync(new NotificationRequest(ObservationNotifications.Important.Opened, [Owner.Project(data.ProjectId)], [data.Name, "opened"])
         {
             Link = $"observations/{data.ObservationId}",
             Subject = $"observation:{data.ObservationId}",
@@ -346,11 +422,9 @@ internal sealed class ObservationOpenedHandler(INotifications notifications) : I
 public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddObservationNotifications(this IServiceCollection services)
-    {
-        services.AddSingleton(ObservationNotifications.Catalog);
-        services.AddEventHandler<ObservationOpenedHandler, ObservationOpenedEvent>();
-        return services;
-    }
+        => services
+            .AddNotifications()     // generated: this assembly's catalog
+            .AddEventHandlers();    // generated by Zonit.Messaging: the handler above
 }
 ```
 
