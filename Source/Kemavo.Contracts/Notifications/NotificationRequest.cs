@@ -4,22 +4,23 @@ namespace Kemavo.Contracts.Notifications;
 
 /// <summary>
 /// A notification to send with <see cref="INotifications.SendAsync(NotificationRequest, CancellationToken)"/>,
-/// when the short overload is not enough:
+/// when the short overloads are not enough:
 /// <code>
-/// await notifications.SendAsync(new NotificationRequest(ObservationNotifications.Opened, owner, ["Gas", "opened"])
+/// await notifications.SendAsync(new NotificationRequest(ObservationNotifications.Important.Opened, [me, colleague], ["Gas", "opened"])
 /// {
 ///     Link = $"observations/{observation.Id}",
+///     Image = observation.IconUrl,
 ///     Subject = $"observation:{observation.Id}",
 /// });
 /// </code>
 /// </summary>
-/// <param name="Type">What happened, as declared in the plugin's catalog.</param>
-/// <param name="Recipient">A user, or an organization or a project (its members).</param>
+/// <param name="Type">What happened: a generated <see cref="NotificationType"/>.</param>
+/// <param name="Recipients">Users, organizations and projects; at least one. A user reached more than once gets it once.</param>
 /// <param name="Arguments">
 /// The values of the template's <c>{0}</c>, <c>{1}</c>...: invariant, untranslated strings (a name,
 /// a translation key, an invariantly formatted number). See <see cref="INotifications"/>.
 /// </param>
-public sealed record NotificationRequest(NotificationType Type, Owner Recipient, IReadOnlyList<string> Arguments)
+public sealed record NotificationRequest(NotificationType Type, IReadOnlyList<Owner> Recipients, IReadOnlyList<string> Arguments)
 {
 	/// <summary>
 	/// Where clicking the notification leads, or <see cref="Url.Empty"/> for nowhere. A relative
@@ -29,6 +30,13 @@ public sealed record NotificationRequest(NotificationType Type, Owner Recipient,
 	/// address is used as it is.
 	/// </summary>
 	public Url Link { get; init; }
+
+	/// <summary>
+	/// A picture the bell shows next to the text, for example the avatar of the user who acted or the
+	/// icon of the observation; <see cref="Url.Empty"/> for none (the bell may show the group's icon).
+	/// Relative addresses work as for <see cref="Link"/>.
+	/// </summary>
+	public Url Image { get; init; }
 
 	/// <summary>
 	/// What the notification is about, as a stable key, for example <c>"observation:42"</c>; null for

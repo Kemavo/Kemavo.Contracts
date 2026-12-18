@@ -1,51 +1,75 @@
 namespace Kemavo.Contracts.Notifications;
 
 /// <summary>
-/// A group of notification types, shown as one section of the notification settings: the
-/// "ready-made bundle" a user can switch per channel in one go. Groups nest, for example
-/// Observations &gt; Important events. Declared in code as a <c>static readonly</c> field next to
-/// the types that use it, and reached through their <see cref="NotificationType.Group"/>.
+/// A notification group as the source generator builds it from a
+/// <see cref="NotificationGroupAttribute"/>: a section of the notification settings, with the
+/// channel defaults its notifications inherit. Reach it as the group class's generated
+/// <c>Group</c> property, or through <see cref="INotificationCatalog.Groups"/>.
 /// </summary>
 /// <remarks>
-/// <para>A user's choice on a group applies to every type beneath it (in nested groups too) whose
-/// policy for that channel is optional, unless a more specific choice (a nested group or the type
-/// itself) says otherwise. It never changes <see cref="ChannelPolicy.Required"/> or
-/// <see cref="ChannelPolicy.Off"/>. The exact rule is <see cref="NotificationRules.IsEnabled"/>.</para>
-/// <para>Groups belong to the plugin that declares them: a plugin puts its types in its own groups,
-/// never in another plugin's.</para>
+/// The constructor is public so the generated code (in the plugin's assembly) can call it; declare
+/// groups with the attribute, not by hand.
 /// </remarks>
-public sealed record NotificationGroup
+public sealed class NotificationGroup
 {
-	/// <summary>Declares a group.</summary>
-	/// <param name="key">
-	/// Stable key, unique across every group and type of every plugin (they share one key space,
-	/// because user choices are stored by key): 1 to 128 characters of <c>a-z</c>, <c>0-9</c>,
-	/// <c>.</c>, <c>-</c>, <c>_</c>, starting and ending with a letter or digit. Start it with the
-	/// plugin's name, for example <c>observations</c> or <c>observations.important</c>. It never
-	/// changes once released: the users' choices are stored under it.
-	/// </param>
-	/// <param name="title">The group's name in the settings panel; a translation key, for example <c>"Important events"</c>.</param>
-	/// <param name="parent">The group this one is nested in; null for a top-level group.</param>
-	/// <param name="order">Position among the groups with the same parent, ascending; ties go by key.</param>
-	/// <exception cref="ArgumentException">The key or the title is not valid.</exception>
-	public NotificationGroup(string key, string title, NotificationGroup? parent = null, int order = 0)
+	/// <summary>Builds a group. Normally called by generated code.</summary>
+	/// <param name="parent">The enclosing group; null for a top-level group.</param>
+	/// <param name="name">This level's name, for example <c>important</c>.</param>
+	/// <param name="title">The name in the settings panel, in English (a translation key).</param>
+	/// <param name="description">An optional sentence for the settings panel, in English (a translation key).</param>
+	/// <param name="channels">On by default; null inherits from <paramref name="parent"/>.</param>
+	/// <param name="configurable">The channels the user may change; null inherits from <paramref name="parent"/>.</param>
+	/// <param name="locked">Channels removed from the configurable ones here and below.</param>
+	/// <param name="order">Position among the groups with the same parent.</param>
+	/// <exception cref="ArgumentException">The name or the title is not valid, or the key is longer than 128 characters.</exception>
+	public NotificationGroup(
+		NotificationGroup? parent,
+		string name,
+		string title,
+		string? description = null,
+		NotificationChannels? channels = null,
+		NotificationChannels? configurable = null,
+		NotificationChannels locked = NotificationChannels.None,
+		int order = 0)
 	{
-		Key = NotificationKey.Validate(key, nameof(key));
+		Name = NotificationKey.ValidateName(name, nameof(name));
 		ArgumentException.ThrowIfNullOrWhiteSpace(title);
-		Title = title;
+
 		Parent = parent;
+		Key = NotificationKey.Join(parent?.Key, name);
+		Title = title;
+		Description = string.IsNullOrWhiteSpace(description) ? null : description;
 		Order = order;
+		(Channels, Configurable) = NotificationRules.Inherit(
+			parent?.Channels ?? NotificationRules.DefaultChannels,
+			parent?.Configurable ?? NotificationRules.DefaultConfigurable,
+			channels, configurable, locked);
 	}
 
-	/// <summary>Stable key, for example <c>observations.important</c>.</summary>
+	/// <summary>The full key, for example <c>observation.important</c>.</summary>
 	public string Key { get; }
 
-	/// <summary>The group's name in the settings panel; a translation key.</summary>
+	/// <summary>This level's name, for example <c>important</c>.</summary>
+	public string Name { get; }
+
+	/// <summary>The name in the settings panel, in English (a translation key).</summary>
 	public string Title { get; }
 
-	/// <summary>The group this one is nested in; null for a top-level group.</summary>
+	/// <summary>A sentence for the settings panel, in English (a translation key); null when there is none.</summary>
+	public string? Description { get; }
+
+	/// <summary>The enclosing group; null for a top-level group.</summary>
 	public NotificationGroup? Parent { get; }
 
-	/// <summary>Position among the groups with the same parent, ascending; ties go by key.</summary>
+	/// <summary>Position among the groups with the same parent, ascending.</summary>
 	public int Order { get; }
+
+	/// <summary>The channels on by default beneath this group, after inheritance.</summary>
+	public NotificationChannels Channels { get; }
+
+	/// <summary>The channels the user may change beneath this group, after inheritance and <c>Locked</c>.</summary>
+	public NotificationChannels Configurable { get; }
+
+	/// <summary>The key.</summary>
+	public override string ToString() => Key;
 }

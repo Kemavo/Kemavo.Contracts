@@ -5,7 +5,7 @@ namespace Kemavo.Contracts.Notifications;
 /// The notifications plugin implements it; the UI and other plugins inject it.
 /// </summary>
 /// <remarks>
-/// <para>Only notifications the <see cref="NotificationChannel.Inbox"/> channel was on for are
+/// <para>Only notifications the <see cref="NotificationChannels.Inbox"/> channel was on for are
 /// listed. Every user has their own copy of a notification sent to an organization or project, so
 /// read state is per user.</para>
 /// <para>The caller passes the user whose inbox it is, normally the signed-in user; this contract

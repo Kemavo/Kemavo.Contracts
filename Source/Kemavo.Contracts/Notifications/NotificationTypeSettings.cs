@@ -1,7 +1,8 @@
 namespace Kemavo.Contracts.Notifications;
 
-/// <summary>A type in the settings tree: its switches.</summary>
-/// <param name="Key">The type's key.</param>
-/// <param name="Title">The type's name, a translation key: <see cref="NotificationType.Title"/>, or its template when it has none.</param>
-/// <param name="Channels">One switch per channel, in <see cref="NotificationChannel"/> order, always every channel.</param>
-public sealed record NotificationTypeSettings(string Key, string Title, IReadOnlyList<NotificationTypeChannel> Channels);
+/// <summary>A notification in the settings tree: its switches.</summary>
+/// <param name="Key">The notification's key.</param>
+/// <param name="Title">The notification's name, a translation key.</param>
+/// <param name="Description">A sentence under the name, a translation key; null when there is none.</param>
+/// <param name="Channels">One switch per channel of <see cref="NotificationRules.KnownChannels"/>, in that order.</param>
+public sealed record NotificationTypeSettings(string Key, string Title, string? Description, IReadOnlyList<NotificationTypeChannel> Channels);
