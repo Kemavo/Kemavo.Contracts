@@ -66,6 +66,9 @@ public sealed class NotificationGroupAttribute(string name, string title) : Attr
 	/// <summary>Channels taken out of <see cref="Configurable"/> here and below, so they stay at their default.</summary>
 	public NotificationChannels Locked { get; set; }
 
-	/// <summary>Position among the groups with the same parent, ascending; ties go in declaration order.</summary>
+	/// <summary>
+	/// Position among the groups with the same parent in the settings, ascending; ties go in
+	/// declaration order. It orders the settings only: the bell lists notifications by time.
+	/// </summary>
 	public int Order { get; set; }
 }

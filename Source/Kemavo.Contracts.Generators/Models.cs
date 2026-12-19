@@ -99,6 +99,7 @@ namespace Kemavo.Contracts.Generators
 		string Title,
 		string Template,
 		string Link,
+		string? Collapsed,
 		string? Icon,
 		string? Description,
 		int? Channels,

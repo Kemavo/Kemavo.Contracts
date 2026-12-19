@@ -247,6 +247,57 @@ public sealed class NotificationGeneratorTests
 	public void KN0012_an_invalid_icon(string icon)
 		=> Assert.Equal(["KN0012"], Run(Usings + $$"""[NotificationGroup("a", "A")] public static partial class A { [Notification("b", "B", Icon = "{{icon}}", Template = "B", Link = "b")] public static partial class B; }""").Ids);
 
+	[Fact]
+	public void A_collapsible_notification_compiles_and_others_is_not_a_parameter()
+	{
+		var result = Run(Usings + """
+			[NotificationGroup("a", "A")]
+			public static partial class A
+			{
+				[Notification("liked", "Liked", Template = "<b>{name}</b> liked your post", Collapsed = "<b>{name}</b> and {others} others liked your post", Link = "posts/{slug}")]
+				public static partial class Liked;
+			}
+			""");
+
+		Assert.Empty(result.GeneratorDiagnostics);
+		Assert.Empty(result.CompilationErrors);
+		Assert.Contains("Create(string name, string slug)", result.Source("Plugin.A.g.cs"));
+		Assert.Contains("collapsed: \"<b>{name}</b> and {others} others liked your post\"", result.Source("Plugin.A.g.cs"));
+	}
+
+	[Theory]
+	[InlineData("{name} and {others} others liked {slug}", "slug")]
+	[InlineData("{name} and {others} others liked {post}", "post")]
+	public void KN0013_a_collapsed_template_with_a_placeholder_the_template_does_not_have(string collapsed, string placeholder)
+	{
+		var result = Run(Usings + $$"""[NotificationGroup("a", "A")] public static partial class A { [Notification("b", "B", Template = "{name} liked it", Collapsed = "{{collapsed}}", Link = "posts/{slug}")] public static partial class B; }""");
+
+		Assert.Equal(["KN0013"], result.Ids);
+		Assert.Contains("{" + placeholder + "}", result.GeneratorDiagnostics.Single().GetMessage());
+	}
+
+	[Theory]
+	[InlineData("Template = \"{others} liked it\", Link = \"posts\"", "template")]
+	[InlineData("Template = \"liked\", Link = \"posts/{others}\"", "link")]
+	public void KN0014_others_in_a_template_or_link(string parts, string where)
+	{
+		var result = Run(Usings + $$"""[NotificationGroup("a", "A")] public static partial class A { [Notification("b", "B", {{parts}})] public static partial class B; }""");
+
+		Assert.Equal(["KN0014"], result.Ids);
+		Assert.Contains(where, result.GeneratorDiagnostics.Single().GetMessage());
+	}
+
+	[Fact]
+	public void KN0008_and_KN0010_apply_to_the_collapsed_template()
+	{
+		var tooLong = Run(Usings + $$"""[NotificationGroup("a", "A")] public static partial class A { [Notification("b", "B", Template = "B", Collapsed = "{{new string('c', NotificationLimits.Template + 1)}}", Link = "b")] public static partial class B; }""");
+		var badPlaceholder = Run(Usings + """[NotificationGroup("a", "A")] public static partial class A { [Notification("b", "B", Template = "B", Collapsed = "{others", Link = "b")] public static partial class B; }""");
+
+		Assert.Equal(["KN0008"], tooLong.Ids);
+		Assert.Contains("collapsed template", tooLong.GeneratorDiagnostics.Single().GetMessage());
+		Assert.Equal(["KN0010"], badPlaceholder.Ids);
+	}
+
 	// ------------------------------------------------------------ harness
 
 	private sealed record Result(ImmutableArray<Diagnostic> GeneratorDiagnostics, ImmutableArray<Diagnostic> CompilationErrors, GeneratorRunResult Run)

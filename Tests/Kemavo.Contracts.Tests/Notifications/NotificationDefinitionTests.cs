@@ -136,6 +136,40 @@ public sealed class NotificationDefinitionTests
 	public void Absolute_and_odd_links_are_refused(string link)
 		=> Assert.Throws<ArgumentException>(() => Type(Root, link: link));
 
+	// ------------------------------------------------------------ collapsing
+
+	private static NotificationType Liked(string? collapsed, string template = "<b>{name}</b> liked {observation}", string link = "observations/{slug}")
+		=> new(Root, "liked", "Liked", template, link, collapsed: collapsed);
+
+	[Fact]
+	public void A_collapsed_template_may_use_the_template_placeholders_and_others()
+	{
+		var liked = Liked("<b>{name}</b> and {others} others liked {observation}");
+
+		Assert.Equal("<b>{name}</b> and {others} others liked {observation}", liked.Collapsed);
+		Assert.Equal(["name", "observation", "slug"], liked.Placeholders);
+		Assert.Null(Liked(null).Collapsed);
+		Assert.Null(Liked(" ").Collapsed);
+	}
+
+	[Theory]
+	[InlineData("{name} and {others} others liked {slug}")]     // a link-only placeholder
+	[InlineData("{name} and {others} others liked {post}")]     // an unknown one
+	[InlineData("{name} and {others others")]                   // not a placeholder
+	public void A_collapsed_template_with_other_placeholders_is_refused(string collapsed)
+		=> Assert.Throws<ArgumentException>(() => Liked(collapsed));
+
+	[Fact]
+	public void Others_is_reserved_in_the_template_and_the_link()
+	{
+		Assert.Throws<ArgumentException>(() => Liked(null, template: "{others} liked it"));
+		Assert.Throws<ArgumentException>(() => Liked(null, link: "observations/{others}"));
+	}
+
+	[Fact]
+	public void A_collapsed_template_has_the_length_limit_of_a_template()
+		=> Assert.Throws<ArgumentException>(() => Liked(new string('c', NotificationLimits.Template + 1)));
+
 	[Fact]
 	public void The_icon_is_a_short_slug_or_nothing()
 	{

@@ -53,7 +53,11 @@ public sealed record NotificationMessage
 	/// <summary>The key of the notification type, for example <c>observation.important.opened</c>.</summary>
 	public string Type { get; }
 
-	/// <summary>The value of each placeholder, by name: plain text, at most 256 characters each.</summary>
+	/// <summary>
+	/// The value of each placeholder, by name: plain text, at most 256 characters each. A longer value
+	/// throws here: shorten it before sending. Shortening for a small view (a "…" in the bell while the
+	/// full page shows everything) is the display's choice.
+	/// </summary>
 	public IReadOnlyDictionary<string, string> Values { get; }
 
 	/// <summary>

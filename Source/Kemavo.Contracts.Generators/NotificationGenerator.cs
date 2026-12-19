@@ -33,6 +33,7 @@ namespace Kemavo.Contracts.Generators
 		private const int MaxTemplate = 500;
 		private const int MaxLink = 200;
 		private const int MaxIcon = 32;
+		private const string Others = "others";
 
 		/// <inheritdoc />
 		public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -139,6 +140,7 @@ namespace Kemavo.Contracts.Generators
 				attribute.ConstructorArguments[1].Value as string ?? string.Empty,
 				String(named, "Template") ?? string.Empty,
 				String(named, "Link") ?? string.Empty,
+				String(named, "Collapsed"),
 				String(named, "Icon"),
 				String(named, "Description"),
 				NullableInt(named, "Channels"),
@@ -279,6 +281,7 @@ namespace Kemavo.Contracts.Generators
 				CheckText(context, at, "description", notification.Description, MaxDescription, key, required: false);
 				CheckText(context, at, "template", notification.Template, MaxTemplate, key, required: true);
 				CheckText(context, at, "link", notification.Link, MaxLink, key, required: true);
+				CheckText(context, at, "collapsed template", notification.Collapsed, MaxTemplate, key, required: false);
 				CheckChannels(context, at, key, notification.Channels, notification.Configurable, notification.Locked);
 
 				if (notification.Icon is not null && !IsValidName(notification.Icon, MaxIcon))
@@ -289,9 +292,28 @@ namespace Kemavo.Contracts.Generators
 				var names = new List<string>();
 				if (!Placeholders(notification.Template, names))
 					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidPlaceholder, at, "template", key));
-				if (!Placeholders(notification.Link, names))
+				if (names.Contains(Others))
+					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ReservedOthers, at, "template", key));
+				var inTemplate = names.ToList();
+
+				var inLink = new List<string>();
+				if (!Placeholders(notification.Link, inLink))
 					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidPlaceholder, at, "link", key));
+				if (inLink.Contains(Others))
+					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ReservedOthers, at, "link", key));
+				foreach (var name in inLink.Where(n => !names.Contains(n)))
+					names.Add(name);
+				names.Remove(Others);
 				placeholders[notification.Id] = names;
+
+				if (!string.IsNullOrWhiteSpace(notification.Collapsed))
+				{
+					var inCollapsed = new List<string>();
+					if (!Placeholders(notification.Collapsed!, inCollapsed))
+						context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidPlaceholder, at, "collapsed template", key));
+					foreach (var name in inCollapsed.Where(n => n != Others && !inTemplate.Contains(n)))
+						context.ReportDiagnostic(Diagnostic.Create(Diagnostics.CollapsedPlaceholder, at, key, name));
+				}
 
 				if (!used.Add(key))
 					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.DuplicateKey, at, key));
@@ -568,6 +590,7 @@ namespace Kemavo.Contracts.Generators
 			sb.Append(inner).Append("\ttitle: ").Append(Literal(notification.Title)).AppendLine(",");
 			sb.Append(inner).Append("\ttemplate: ").Append(Literal(notification.Template)).AppendLine(",");
 			sb.Append(inner).Append("\tlink: ").Append(Literal(notification.Link)).AppendLine(",");
+			sb.Append(inner).Append("\tcollapsed: ").Append(LiteralOrNull(string.IsNullOrWhiteSpace(notification.Collapsed) ? null : notification.Collapsed)).AppendLine(",");
 			sb.Append(inner).Append("\ticon: ").Append(LiteralOrNull(notification.Icon)).AppendLine(",");
 			sb.Append(inner).Append("\tdescription: ").Append(LiteralOrNull(notification.Description)).AppendLine(",");
 			sb.Append(inner).Append("\tchannels: ").Append(Channels(notification.Channels)).AppendLine(",");

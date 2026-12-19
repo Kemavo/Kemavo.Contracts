@@ -78,6 +78,19 @@ public sealed class GeneratedDefinitionTests
 	}
 
 	[Fact]
+	public void A_collapsible_notification_carries_its_collapsed_template_and_no_others_parameter()
+	{
+		var liked = ObservationNotifications.Liked.Type;
+
+		Assert.Equal("<b>{name}</b> and {others} others liked {observation}", liked.Collapsed);
+		Assert.Equal(["name", "observation", "slug"], liked.Placeholders);
+		Assert.Null(ObservationNotifications.Important.Opened.Type.Collapsed);
+
+		var message = ObservationNotifications.Liked.Create(name: "Anna", observation: "Gas", slug: "gas-1");
+		Assert.DoesNotContain(NotificationType.OthersPlaceholder, message.Values.Keys);
+	}
+
+	[Fact]
 	public void AddNotifications_registers_the_assembly_catalog_once()
 	{
 		var services = new ServiceCollection();
@@ -96,9 +109,9 @@ public sealed class GeneratedDefinitionTests
 
 		Assert.Equal(["observation", "observation.digest", "observation.important", "security", "sample"], catalog.Groups.Select(g => g.Key));
 		Assert.Equal(
-			["observation.commented", "observation.digest.weekly", "observation.important.deleted", "observation.important.closed", "observation.important.opened", "security.sign-in", "sample.ready"],
+			["observation.commented", "observation.liked", "observation.digest.weekly", "observation.important.deleted", "observation.important.closed", "observation.important.opened", "security.sign-in", "sample.ready"],
 			catalog.Types.Select(t => t.Key));
-		Assert.Same(ObservationNotifications.Important.Opened.Type, catalog.Types[4]);
+		Assert.Same(ObservationNotifications.Important.Opened.Type, catalog.Types[5]);
 	}
 
 	[Fact]
@@ -122,12 +135,15 @@ public sealed class GeneratedDefinitionTests
 		await notifications.SendAsync(opened, me);
 		await notifications.SendAsync(opened with { Image = "https://cdn.example.com/u/anna.png", Extra = "1 reaction" }, [me, colleague]);
 		await notifications.BroadcastAsync(SamplePlugin.Notifications.Ready.Create());
+		await notifications.BroadcastAsync(SamplePlugin.Notifications.Ready.Create(), "subscriptions.active");
 
 		Assert.Equal([me], recorder.Sends[0].Recipients);
 		Assert.Equal([me, colleague], recorder.Sends[1].Recipients);
 		Assert.Equal("1 reaction", recorder.Sends[1].Message.Extra);
 		Assert.Equal("https://cdn.example.com/u/anna.png", recorder.Sends[1].Message.Image.Value);
 		Assert.Null(recorder.Sends[2].Recipients);
+		Assert.Null(recorder.Sends[2].Audience);
+		Assert.Equal("subscriptions.active", recorder.Sends[3].Audience);
 	}
 
 	private static INotificationCatalog Catalog()
@@ -135,17 +151,23 @@ public sealed class GeneratedDefinitionTests
 
 	private sealed class Recorder : INotifications
 	{
-		public List<(NotificationMessage Message, IReadOnlyList<Owner>? Recipients)> Sends { get; } = [];
+		public List<(NotificationMessage Message, IReadOnlyList<Owner>? Recipients, string? Audience)> Sends { get; } = [];
 
 		public ValueTask SendAsync(NotificationMessage message, IReadOnlyList<Owner> recipients, CancellationToken cancellationToken = default)
 		{
-			Sends.Add((message, recipients));
+			Sends.Add((message, recipients, null));
 			return ValueTask.CompletedTask;
 		}
 
 		public ValueTask BroadcastAsync(NotificationMessage message, CancellationToken cancellationToken = default)
 		{
-			Sends.Add((message, null));
+			Sends.Add((message, null, null));
+			return ValueTask.CompletedTask;
+		}
+
+		public ValueTask BroadcastAsync(NotificationMessage message, string audience, CancellationToken cancellationToken = default)
+		{
+			Sends.Add((message, null, audience));
 			return ValueTask.CompletedTask;
 		}
 	}

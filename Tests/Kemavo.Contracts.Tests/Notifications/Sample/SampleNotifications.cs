@@ -15,6 +15,13 @@ public static partial class ObservationNotifications
 		Link = "observations/{slug}#comment-{commentId}")]
 	public static partial class Commented;
 
+	// Collapsible: "Anna and 3 others liked Gas".
+	[Notification("liked", "Observation liked", Icon = "like",
+		Template = "<b>{name}</b> liked {observation}",
+		Collapsed = "<b>{name}</b> and {others} others liked {observation}",
+		Link = "observations/{slug}")]
+	public static partial class Liked;
+
 	// Parent: locks push for everything beneath it.
 	[NotificationGroup("important", "Important events", Order = 1, Locked = NotificationChannels.Push)]
 	public static partial class Important

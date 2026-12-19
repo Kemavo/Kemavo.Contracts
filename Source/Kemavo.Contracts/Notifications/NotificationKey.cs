@@ -20,6 +20,25 @@ internal static class NotificationKey
 		return name;
 	}
 
+	/// <summary>
+	/// Returns <paramref name="key"/> when it is names (see <see cref="ValidateName"/>) joined with dots,
+	/// at most 128 characters, for example <c>subscriptions.active</c>; throws otherwise.
+	/// </summary>
+	public static string ValidateKey(string key, string parameterName)
+	{
+		ArgumentException.ThrowIfNullOrEmpty(key, parameterName);
+		if (key.Length > NotificationLimits.Key)
+			throw new ArgumentException($"The key '{key}' is longer than {NotificationLimits.Key} characters.", parameterName);
+
+		foreach (var name in key.Split('.'))
+		{
+			if (name.Length == 0 || !IsValidName(name, NotificationLimits.Name))
+				throw new ArgumentException($"'{key}' is not a key: lower-case names of a-z, 0-9, '-' and '_' joined with dots, for example 'subscriptions.active'.", parameterName);
+		}
+
+		return key;
+	}
+
 	/// <summary>Joins the parent's key and <paramref name="name"/>; throws when the key is too long.</summary>
 	public static string Join(string? parentKey, string name)
 	{

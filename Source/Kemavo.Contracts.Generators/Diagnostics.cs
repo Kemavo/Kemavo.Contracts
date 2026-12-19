@@ -79,6 +79,18 @@ namespace Kemavo.Contracts.Generators
 			"'{0}' is not a valid icon for '{1}': use 1 to 32 characters of a-z, 0-9, '-' and '_', starting with a letter and ending with a letter or digit, for example 'comment'",
 			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+		public static readonly DiagnosticDescriptor CollapsedPlaceholder = new(
+			"KN0013",
+			"Collapsed template uses an unknown placeholder",
+			"The collapsed template of '{0}' uses {{{1}}}, which the template does not have; it may use the template's placeholders and {{others}}",
+			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+		public static readonly DiagnosticDescriptor ReservedOthers = new(
+			"KN0014",
+			"Reserved placeholder",
+			"The {0} of '{1}' uses {{others}}, which is reserved for the collapsed template; rename the placeholder",
+			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
 		public static DiagnosticDescriptor ById(string id) => id switch
 		{
 			"KN0001" => InvalidName,

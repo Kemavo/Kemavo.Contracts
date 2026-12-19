@@ -19,7 +19,7 @@ public static class NotificationLimits
 	/// <summary>A description, shown under the title in the settings.</summary>
 	public const int Description = 300;
 
-	/// <summary>A template, placeholders and HTML included.</summary>
+	/// <summary>A template or a collapsed template, placeholders and HTML included.</summary>
 	public const int Template = 500;
 
 	/// <summary>A link template, placeholders included.</summary>
@@ -28,7 +28,10 @@ public static class NotificationLimits
 	/// <summary>An icon name, for example <c>comment</c>.</summary>
 	public const int Icon = 32;
 
-	/// <summary>One value of a placeholder in a send. Shorten longer user content (a comment) yourself.</summary>
+	/// <summary>
+	/// One value of a placeholder in a send. A longer one throws when the message is created: shorten
+	/// user content (a comment) before sending. A display may shorten further (a "…" in the bell).
+	/// </summary>
 	public const int Value = 256;
 
 	/// <summary>The extra line of a send, for example <c>"1 reaction"</c>.</summary>

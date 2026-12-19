@@ -18,6 +18,10 @@ public sealed class NotificationType
 	/// <param name="title">The name in the settings, in English (a translation key).</param>
 	/// <param name="template">The text, in English, as a translation key with named placeholders; may contain HTML.</param>
 	/// <param name="link">The relative link with named placeholders.</param>
+	/// <param name="collapsed">
+	/// The text of several notifications shown as one, for example
+	/// <c>"&lt;b&gt;{name}&lt;/b&gt; and {others} others liked your post"</c>; null when this type is never collapsed.
+	/// </param>
 	/// <param name="icon">The badge name, for example <c>comment</c>; null for none.</param>
 	/// <param name="description">An optional sentence for the settings, in English (a translation key).</param>
 	/// <param name="channels">On by default; null inherits from <paramref name="group"/>.</param>
@@ -28,7 +32,7 @@ public sealed class NotificationType
 	/// <exception cref="ArgumentNullException"><paramref name="group"/> is null.</exception>
 	/// <exception cref="ArgumentException">
 	/// A name, text or placeholder is not valid or too long (<see cref="NotificationLimits"/>), or the
-	/// link is not relative.
+	/// link is not relative, or the collapsed template uses a placeholder the template does not have.
 	/// </exception>
 	public NotificationType(
 		NotificationGroup group,
@@ -36,6 +40,7 @@ public sealed class NotificationType
 		string title,
 		string template,
 		string link,
+		string? collapsed = null,
 		string? icon = null,
 		string? description = null,
 		NotificationChannels? channels = null,
@@ -56,8 +61,28 @@ public sealed class NotificationType
 
 		var placeholders = new List<string>();
 		NotificationTemplate.Placeholders(template, placeholders, nameof(template));
+		var inTemplate = placeholders.Count;
 		NotificationTemplate.Placeholders(link, placeholders, nameof(link));
+		if (placeholders.Contains(OthersPlaceholder))
+			throw new ArgumentException($"{{{OthersPlaceholder}}} is reserved for the collapsed template; rename the placeholder.", nameof(template));
 		Placeholders = placeholders;
+
+		Collapsed = NotificationKey.ValidateOptionalText(collapsed, NotificationLimits.Template, nameof(collapsed));
+		if (Collapsed is not null)
+		{
+			var used = new List<string>();
+			NotificationTemplate.Placeholders(Collapsed, used, nameof(collapsed));
+			foreach (var placeholder in used)
+			{
+				if (placeholder == OthersPlaceholder)
+					continue;
+
+				// Only the template's own placeholders: those found in the link alone come after inTemplate.
+				var index = placeholders.IndexOf(placeholder);
+				if (index < 0 || index >= inTemplate)
+					throw new ArgumentException($"The collapsed template uses {{{placeholder}}}, which the template does not have. It may use the template's placeholders and {{{OthersPlaceholder}}}.", nameof(collapsed));
+			}
+		}
 
 		Group = group;
 		Key = NotificationKey.Join(group.Key, name);
@@ -65,6 +90,12 @@ public sealed class NotificationType
 		Declaration = string.IsNullOrWhiteSpace(declaration) ? Key : declaration;
 		(Channels, Configurable) = NotificationRules.Inherit(group.Channels, group.Configurable, channels, configurable, locked);
 	}
+
+	/// <summary>
+	/// The placeholder of <see cref="Collapsed"/> that the notifications plugin fills with the number of
+	/// other notifications folded into one: <c>others</c>. Reserved: a template or link cannot use it.
+	/// </summary>
+	public const string OthersPlaceholder = "others";
 
 	/// <summary>The full key, for example <c>observation.important.opened</c>.</summary>
 	public string Key { get; }
@@ -86,6 +117,15 @@ public sealed class NotificationType
 
 	/// <summary>The relative link with named placeholders, for example <c>"observations/{slug}"</c>. Values are URL-encoded into it.</summary>
 	public string Link { get; }
+
+	/// <summary>
+	/// The text of several notifications of this type shown as one ("Anna and 99 others liked your
+	/// post"): a translation key that may use the template's placeholders and <c>{others}</c>. Null:
+	/// notifications of this type are never collapsed. Whether, when and how to collapse is the
+	/// notifications plugin's choice; two notifications may be collapsed only when they have the same
+	/// type, the same receiving user and the same rendered link.
+	/// </summary>
+	public string? Collapsed { get; }
 
 	/// <summary>The badge on the image, for example <c>comment</c>; null for none.</summary>
 	public string? Icon { get; }

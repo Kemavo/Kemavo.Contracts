@@ -28,7 +28,7 @@ namespace Kemavo.Contracts.Notifications;
 /// mobile app the same path through universal or app links. Values are URL-encoded into it
 /// (<see cref="Uri.EscapeDataString(string)"/>). It cannot hold a scheme or a host.</para>
 /// <para><b>Lengths</b> (<see cref="NotificationLimits"/>), checked by the generator: name 64, title
-/// 100, description 300, template 500, link 200, icon 32.</para>
+/// 100, description 300, template and collapsed template 500, link 200, icon 32.</para>
 /// <para><see cref="Channels"/>, <see cref="Configurable"/> and <see cref="Locked"/> work as on
 /// <see cref="NotificationGroupAttribute"/>.</para>
 /// </remarks>
@@ -53,6 +53,20 @@ public sealed class NotificationAttribute(string name, string title) : Attribute
 	public string Link { get; set; } = string.Empty;
 
 	/// <summary>
+	/// Optional. The text of several notifications of this type shown as one, for example
+	/// <c>"&lt;b&gt;{name}&lt;/b&gt; and {others} others liked your post"</c> next to the template
+	/// <c>"&lt;b&gt;{name}&lt;/b&gt; liked your post"</c>. It may use the template's placeholders and
+	/// <c>{others}</c>, which the notifications plugin fills with the number of the others; a template or
+	/// link cannot use <c>{others}</c>. At most 500 characters. Not set: this type is never collapsed.
+	/// </summary>
+	/// <remarks>
+	/// Collapsing itself (whether, within which time window, when it is written or read) is the
+	/// notifications plugin's choice. Two notifications may be collapsed only when they have the same
+	/// type, the same receiving user and the same rendered link.
+	/// </remarks>
+	public string? Collapsed { get; set; }
+
+	/// <summary>
 	/// The small badge on the image, naming the kind of notification, for example <c>comment</c> or
 	/// <c>like</c>: <c>a-z</c>, <c>0-9</c>, <c>-</c>, <c>_</c>, at most 32 characters. The code that
 	/// displays notifications maps it to a picture. Not set: no badge.
@@ -71,6 +85,9 @@ public sealed class NotificationAttribute(string name, string title) : Attribute
 	/// <summary>Channels taken out of <see cref="Configurable"/>: they stay at their default for this notification.</summary>
 	public NotificationChannels Locked { get; set; }
 
-	/// <summary>Position among the notifications of its group, ascending; ties go in declaration order.</summary>
+	/// <summary>
+	/// Position among the notifications of its group in the settings, ascending; ties go in declaration
+	/// order. It orders the settings only: the bell lists notifications by time.
+	/// </summary>
 	public int Order { get; set; }
 }

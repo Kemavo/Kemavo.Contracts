@@ -12,6 +12,7 @@ namespace Kemavo.Contracts.Notifications;
 /// notifications into its database and builds its settings from them. A message whose type no
 /// registered catalog has is refused, so a forgotten <c>AddNotifications()</c> shows up on the first send.
 /// The tree is given by <see cref="NotificationGroup.Parent"/> and <see cref="NotificationType.Group"/>.
+/// The order here is the order of the settings; the bell lists notifications by time.
 /// </remarks>
 public interface INotificationCatalog
 {
