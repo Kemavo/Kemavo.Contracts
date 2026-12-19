@@ -14,8 +14,12 @@ namespace Kemavo.Contracts.Notifications;
 /// listed. Every user has their own copy, so seen and read state are per user.</para>
 /// <para>The caller passes the user whose inbox it is, normally the signed-in user; this contract
 /// does no authorization of its own. Ids that are not that user's are ignored. Expired and
-/// withdrawn notifications are not listed; the notifications plugin may also delete old ones (a
-/// retention period of its own). Collapsing several notifications into one item is its choice too.</para>
+/// withdrawn notifications are not listed. Collapsing several notifications into one item is the
+/// notifications plugin's choice.</para>
+/// <para><b>Retention.</b> A notification with no lifetime does not expire on its own, but the
+/// notifications plugin still deletes old ones, as large services do (GitHub deletes inbox
+/// notifications after about five months unless they are saved). A sensible default, configurable:
+/// read items go after 90 days, every item after 365 days.</para>
 /// </remarks>
 public interface INotificationInbox
 {
@@ -25,6 +29,14 @@ public interface INotificationInbox
 	/// <paramref name="before"/> for the next one. An empty page is the end; so is an id that is not
 	/// in the list (any more).
 	/// </summary>
+	/// <remarks>
+	/// A collapsed item moves to the top when another notification joins it, so an id alone is not a
+	/// stable position. <paramref name="before"/> names an item; the notifications plugin reads that
+	/// item's (<see cref="InboxItem.OccurredAt"/>, <see cref="InboxItem.Id"/>) and returns the items
+	/// after it in (<c>OccurredAt</c> descending, <c>Id</c>) order: a keyset page, one indexed query.
+	/// An item that moved up while the user was paging is not shown again further down. Items whose
+	/// <c>OccurredAt</c> is still in the future (scheduled) are not listed yet.
+	/// </remarks>
 	/// <param name="userId">Whose inbox.</param>
 	/// <param name="before">The id of the last item of the previous page; null for the first page.</param>
 	/// <param name="take">The size of a page, 1-100.</param>

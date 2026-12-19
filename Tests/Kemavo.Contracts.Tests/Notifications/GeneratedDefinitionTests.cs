@@ -114,20 +114,62 @@ public sealed class GeneratedDefinitionTests
 	public void The_activity_id_and_the_expiry_travel_in_the_message()
 	{
 		var likeId = Guid.NewGuid();
-		var receivedAt = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
+		var occurredAt = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
 		var endOfSale = new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc);
 
-		var byDuration = new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { ActivityId = likeId, Expires = TimeSpan.FromDays(3) };
-		var byDate = new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { Expires = endOfSale };
+		var byDuration = new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { ActivityId = likeId, Expires = TimeSpan.FromDays(3), OccurredAt = occurredAt };
+		var byDate = new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { Expires = endOfSale, OccurredAt = occurredAt };
 		var none = new ObservationNotifications.Liked("Anna", "Gas", "gas-1");
 
-		Assert.Equal(likeId, byDuration.ToMessage(receivedAt).ActivityId);
-		Assert.Equal(receivedAt.AddDays(3), byDuration.ToMessage(receivedAt).ExpiresAt);
-		Assert.Equal(endOfSale, byDate.ToMessage(receivedAt).ExpiresAt);
-		Assert.Null(none.ToMessage(receivedAt).ExpiresAt);       // the definition's lifetime applies
+		Assert.Equal(likeId, byDuration.ToMessage().ActivityId);
+		Assert.Equal(occurredAt.AddDays(3), byDuration.ToMessage().ExpiresAt);     // a duration counts from OccurredAt
+		Assert.Equal(endOfSale, byDate.ToMessage().ExpiresAt);
+		Assert.Null(none.ToMessage().ExpiresAt);       // the definition's lifetime applies
 		Assert.Null(none.ActivityId);
 		Assert.Null(new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { Expires = default(NotificationExpiry) }.Expires);   // an empty expiry is none
 	}
+
+	[Fact]
+	public void OccurredAt_is_now_unless_set_and_always_utc()
+	{
+		var before = DateTime.UtcNow;
+		var now = new ObservationNotifications.Liked("Anna", "Gas", "gas-1");
+		var after = DateTime.UtcNow;
+		var local = new DateTime(2026, 12, 19, 11, 0, 0, DateTimeKind.Local);
+		var unspecified = new DateTime(2026, 12, 19, 11, 0, 0, DateTimeKind.Unspecified);
+
+		Assert.InRange(now.OccurredAt, before, after);
+		Assert.Equal(DateTimeKind.Utc, now.OccurredAt.Kind);
+		Assert.Equal(local.ToUniversalTime(), new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { OccurredAt = local }.OccurredAt);
+		Assert.Equal(unspecified.Ticks, new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { OccurredAt = unspecified }.OccurredAt.Ticks);
+		Assert.Equal(DateTimeKind.Utc, new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { OccurredAt = unspecified }.ToMessage().OccurredAt.Kind);
+	}
+
+	[Fact]
+	public void An_expiry_date_more_than_365_days_after_the_time_fails_and_a_past_one_is_kept()
+	{
+		var occurredAt = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
+		ObservationNotifications.Liked Liked(DateTime expires) => new("Anna", "Gas", "gas-1") { OccurredAt = occurredAt, Expires = expires };
+
+		Assert.Equal(occurredAt.AddDays(365), Liked(occurredAt.AddDays(365)).ToMessage().ExpiresAt);
+		Assert.Throws<ArgumentOutOfRangeException>(() => Liked(occurredAt.AddDays(366)).ToMessage());
+		Assert.Equal(occurredAt.AddDays(-1), Liked(occurredAt.AddDays(-1)).ToMessage().ExpiresAt);   // already expired: the plugin drops it
+	}
+
+	[Fact]
+	public void The_values_are_a_frozen_copy()
+	{
+		var values = new Dictionary<string, string> { ["name"] = "Anna", ["state"] = "opened", ["slug"] = "gas-1" };
+		var opened = new Opened(values);
+
+		values["name"] = "changed";
+
+		Assert.Equal("Anna", opened.Values["name"]);
+		Assert.Equal("Anna", opened.ToMessage().Values["name"]);
+	}
+
+	/// <summary>A hand-written notification over the generated definition, to pass a dictionary the caller keeps.</summary>
+	private sealed class Opened(IReadOnlyDictionary<string, string> values) : Notification(ObservationNotifications.Important.Opened.Definition, values);
 
 	[Fact]
 	public void Value_limits_are_checked_in_the_constructor()

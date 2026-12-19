@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Zonit.Extensions;
 
 namespace Kemavo.Contracts.Notifications;
@@ -25,10 +26,11 @@ public sealed record NotificationMessage
 {
 	/// <summary>Creates a message. Normally made by <see cref="Notification.ToMessage"/> or by deserialization.</summary>
 	/// <param name="type">The key of the notification type, for example <c>observation.important.opened</c>.</param>
-	/// <param name="values">The value of each placeholder, by name.</param>
+	/// <param name="values">The value of each placeholder, by name; copied.</param>
+	/// <param name="occurredAt">When it happened, UTC (a local time is converted, an unspecified one taken as UTC).</param>
 	/// <exception cref="ArgumentException">The key is blank, a name is not an identifier, or a value is longer than <see cref="NotificationLimits.Value"/>.</exception>
 	/// <exception cref="ArgumentNullException">A value is null.</exception>
-	public NotificationMessage(string type, IReadOnlyDictionary<string, string> values)
+	public NotificationMessage(string type, IReadOnlyDictionary<string, string> values, DateTime occurredAt)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(type);
 		ArgumentNullException.ThrowIfNull(values);
@@ -43,14 +45,15 @@ public sealed record NotificationMessage
 		}
 
 		Type = type;
-		Values = values;
+		Values = values.ToFrozenDictionary(StringComparer.Ordinal);
+		OccurredAt = NotificationTime.ToUtc(occurredAt);
 	}
 
 	/// <summary>The key of the notification type, for example <c>observation.important.opened</c>.</summary>
 	public string Type { get; }
 
 	/// <summary>
-	/// The value of each placeholder, by name: plain text, at most 256 characters each. A longer value
+	/// The value of each placeholder, by name (a frozen copy): plain text, at most 256 characters each. A longer value
 	/// throws here: shorten it before sending. Shortening for a small view (a "…" in the bell while the
 	/// full page shows everything) is the display's choice.
 	/// </summary>
@@ -84,6 +87,6 @@ public sealed record NotificationMessage
 	/// <summary>When it runs out, UTC (<see cref="Notification.Expires"/> made absolute); null: the definition's lifetime applies.</summary>
 	public DateTime? ExpiresAt { get; init; }
 
-	/// <summary>When it happened, in UTC; null for when it was received.</summary>
-	public DateTime? OccurredAt { get; init; }
+	/// <summary>When it happened, UTC; a future time schedules it. See <see cref="Notification.OccurredAt"/>.</summary>
+	public DateTime OccurredAt { get; }
 }

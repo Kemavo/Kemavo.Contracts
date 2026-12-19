@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Zonit.Extensions;
 
 namespace Kemavo.Contracts.Notifications;
@@ -48,14 +49,15 @@ public abstract class Notification
 			throw new ArgumentException($"'{type.Key}' needs exactly the values {string.Join(", ", type.Placeholders)}.", nameof(values));
 
 		Type = type;
-		Values = values;
-		Link = type.RenderLink(values);
+		Values = values.ToFrozenDictionary(StringComparer.Ordinal);
+		Link = type.RenderLink(Values);
+		OccurredAt = DateTime.UtcNow;
 	}
 
 	/// <summary>Its definition.</summary>
 	public NotificationType Type { get; }
 
-	/// <summary>The value of each placeholder, by name: plain text.</summary>
+	/// <summary>The value of each placeholder, by name: plain text. A frozen copy: changing the dictionary passed in changes nothing.</summary>
 	public IReadOnlyDictionary<string, string> Values { get; }
 
 	/// <summary>
@@ -111,25 +113,29 @@ public abstract class Notification
 	}
 
 	/// <summary>
-	/// When it happened, in UTC; null for when the notifications plugin receives it. Set it when the
-	/// notification is sent later than the thing happened (an event handled from a queue, an import), so
-	/// the bell shows and orders it by the real time.
+	/// When it happened, UTC: now, when the notification was created, unless set. A past time backdates
+	/// it (an event handled from a queue, an import), so the bell orders and dates it by the real time;
+	/// a future time schedules it: the notifications plugin shows it from then. A local time is
+	/// converted, one of unspecified kind is taken as UTC. A duration in <see cref="Expires"/> counts from it.
 	/// </summary>
-	public DateTime? OccurredAt { get; init; }
+	public DateTime OccurredAt
+	{
+		get;
+		init => field = NotificationTime.ToUtc(value);
+	}
 
 	/// <summary>
 	/// The serializable form: the type's key, the values and the optional parts, with <see cref="Expires"/>
 	/// turned into an absolute date.
 	/// </summary>
-	/// <param name="receivedAt">When the notifications plugin received it, UTC; a duration in <see cref="Expires"/> counts from it. Null: now.</param>
-	public NotificationMessage ToMessage(DateTime? receivedAt = null)
-		=> new(Type.Key, Values)
+	/// <exception cref="ArgumentOutOfRangeException">The expiry date is more than 365 days after <see cref="OccurredAt"/>.</exception>
+	public NotificationMessage ToMessage()
+		=> new(Type.Key, Values, OccurredAt)
 		{
 			Image = Image,
 			Extra = Extra,
 			ActivityId = ActivityId,
-			ExpiresAt = Expires?.ResolveAt(receivedAt ?? DateTime.UtcNow),
-			OccurredAt = OccurredAt,
+			ExpiresAt = Expires?.ResolveAt(OccurredAt),
 		};
 
 	/// <summary>The type's key and the link.</summary>

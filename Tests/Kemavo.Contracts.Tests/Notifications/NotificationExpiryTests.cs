@@ -41,8 +41,21 @@ public sealed class NotificationExpiryTests
 	[Theory]
 	[InlineData(0)]
 	[InlineData(-1)]
-	public void A_duration_must_be_positive(int minutes)
+	[InlineData(365 * 24 * 60 + 1)]
+	public void A_duration_is_positive_and_at_most_365_days(int minutes)
 		=> Assert.Throws<ArgumentOutOfRangeException>(() => NotificationExpiry.After(TimeSpan.FromMinutes(minutes)));
+
+	[Fact]
+	public void A_duration_of_365_days_is_accepted()
+		=> Assert.Equal(ReceivedAt.AddDays(365), ((NotificationExpiry)TimeSpan.FromDays(365)).ResolveAt(ReceivedAt));
+
+	[Fact]
+	public void A_date_is_at_most_365_days_after_the_time_and_may_be_past()
+	{
+		Assert.Equal(ReceivedAt.AddDays(365), ((NotificationExpiry)ReceivedAt.AddDays(365)).ResolveAt(ReceivedAt));
+		Assert.Throws<ArgumentOutOfRangeException>(() => ((NotificationExpiry)ReceivedAt.AddDays(365).AddSeconds(1)).ResolveAt(ReceivedAt));
+		Assert.Equal(ReceivedAt.AddHours(-1), ((NotificationExpiry)ReceivedAt.AddHours(-1)).ResolveAt(ReceivedAt));
+	}
 
 	[Fact]
 	public void Equality_and_text()

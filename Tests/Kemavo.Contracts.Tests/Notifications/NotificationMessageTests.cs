@@ -6,8 +6,26 @@ namespace Kemavo.Contracts.Tests.Notifications;
 
 public sealed class NotificationMessageTests
 {
+	private static readonly DateTime At = new(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
+
 	private static NotificationMessage Message(string value = "Gas")
-		=> new("observation.important.opened", new Dictionary<string, string> { ["name"] = value });
+		=> new("observation.important.opened", new Dictionary<string, string> { ["name"] = value }, At);
+
+	[Fact]
+	public void The_values_are_a_copy_and_the_time_is_utc()
+	{
+		var values = new Dictionary<string, string> { ["name"] = "Gas" };
+		var local = new DateTime(2026, 12, 19, 11, 0, 0, DateTimeKind.Local);
+
+		var message = new NotificationMessage("t", values, local);
+		values["name"] = "changed";
+		values["other"] = "added";
+
+		Assert.Equal("Gas", message.Values["name"]);
+		Assert.Single(message.Values);
+		Assert.Equal(local.ToUniversalTime(), message.OccurredAt);
+		Assert.Equal(DateTimeKind.Utc, new NotificationMessage("t", values, DateTime.SpecifyKind(At, DateTimeKind.Unspecified)).OccurredAt.Kind);
+	}
 
 	[Fact]
 	public void A_value_up_to_256_characters_is_accepted_and_a_longer_one_refused()
@@ -18,11 +36,11 @@ public sealed class NotificationMessageTests
 
 	[Fact]
 	public void Values_are_plain_strings_and_never_null()
-		=> Assert.Throws<ArgumentNullException>(() => new NotificationMessage("t", new Dictionary<string, string> { ["name"] = null! }));
+		=> Assert.Throws<ArgumentNullException>(() => new NotificationMessage("t", new Dictionary<string, string> { ["name"] = null! }, At));
 
 	[Fact]
 	public void Value_names_are_identifiers()
-		=> Assert.Throws<ArgumentException>(() => new NotificationMessage("t", new Dictionary<string, string> { ["na-me"] = "x" }));
+		=> Assert.Throws<ArgumentException>(() => new NotificationMessage("t", new Dictionary<string, string> { ["na-me"] = "x" }, At));
 
 	[Fact]
 	public void The_extra_line_is_at_most_64_characters_and_blank_is_none()
@@ -41,7 +59,6 @@ public sealed class NotificationMessageTests
 			Extra = "1 reaction",
 			ActivityId = Guid.NewGuid(),
 			ExpiresAt = new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc),
-			OccurredAt = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc),
 		};
 
 		var json = JsonSerializer.Serialize(message, MessageJson.Default.NotificationMessage);
