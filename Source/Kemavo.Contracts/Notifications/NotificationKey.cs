@@ -1,44 +1,52 @@
 namespace Kemavo.Contracts.Notifications;
 
 /// <summary>
-/// The rules for the names of groups and notifications. The source generator applies the same
-/// rules at compile time (diagnostics KN0001 and KN0006).
+/// The rules for names, icons and keys. The source generator applies the same rules at compile time.
 /// </summary>
 internal static class NotificationKey
 {
-	/// <summary>Longest name of one level, in characters.</summary>
-	public const int MaxNameLength = 64;
-
-	/// <summary>Longest full key, in characters.</summary>
-	public const int MaxKeyLength = 128;
-
 	/// <summary>
-	/// Returns <paramref name="name"/> when it is 1 to 64 characters of <c>a-z</c>, <c>0-9</c>,
-	/// <c>-</c> and <c>_</c>, starting with a letter and ending with a letter or digit; throws otherwise.
+	/// Returns <paramref name="name"/> when it is 1 to <paramref name="maxLength"/> characters of
+	/// <c>a-z</c>, <c>0-9</c>, <c>-</c> and <c>_</c>, starting with a letter and ending with a letter
+	/// or digit; throws otherwise.
 	/// </summary>
-	public static string ValidateName(string name, string parameterName)
+	public static string ValidateName(string name, string parameterName, int maxLength = NotificationLimits.Name)
 	{
 		ArgumentException.ThrowIfNullOrEmpty(name, parameterName);
 
-		if (!IsValidName(name))
-			throw new ArgumentException($"'{name}' is not a notification name: 1 to {MaxNameLength} characters of a-z, 0-9, '-' and '_', starting with a letter and ending with a letter or digit, for example 'observation' or 'opened'.", parameterName);
+		if (!IsValidName(name, maxLength))
+			throw new ArgumentException($"'{name}' is not valid here: 1 to {maxLength} characters of a-z, 0-9, '-' and '_', starting with a letter and ending with a letter or digit, for example 'observation' or 'opened'.", parameterName);
 
 		return name;
 	}
 
-	/// <summary>Joins the parent's key and <paramref name="name"/>; throws when the key is longer than 128 characters.</summary>
+	/// <summary>Joins the parent's key and <paramref name="name"/>; throws when the key is too long.</summary>
 	public static string Join(string? parentKey, string name)
 	{
 		var key = parentKey is null ? name : string.Concat(parentKey, ".", name);
-		if (key.Length > MaxKeyLength)
-			throw new ArgumentException($"The notification key '{key}' is longer than {MaxKeyLength} characters.", nameof(name));
+		if (key.Length > NotificationLimits.Key)
+			throw new ArgumentException($"The notification key '{key}' is longer than {NotificationLimits.Key} characters.", nameof(name));
 
 		return key;
 	}
 
-	private static bool IsValidName(string name)
+	/// <summary>Throws when <paramref name="text"/> is blank or longer than <paramref name="maxLength"/>.</summary>
+	public static string ValidateText(string text, int maxLength, string parameterName)
 	{
-		if (name.Length > MaxNameLength || name[0] is not (>= 'a' and <= 'z') || !IsLetterOrDigit(name[^1]))
+		ArgumentException.ThrowIfNullOrWhiteSpace(text, parameterName);
+		if (text.Length > maxLength)
+			throw new ArgumentException($"The {parameterName} is longer than {maxLength} characters.", parameterName);
+
+		return text;
+	}
+
+	/// <summary>Null for blank; throws when longer than <paramref name="maxLength"/>.</summary>
+	public static string? ValidateOptionalText(string? text, int maxLength, string parameterName)
+		=> string.IsNullOrWhiteSpace(text) ? null : ValidateText(text, maxLength, parameterName);
+
+	private static bool IsValidName(string name, int maxLength)
+	{
+		if (name.Length > maxLength || name[0] is not (>= 'a' and <= 'z') || !IsLetterOrDigit(name[^1]))
 			return false;
 
 		foreach (var c in name)

@@ -13,7 +13,7 @@ namespace Kemavo.Contracts.Notifications;
 /// <item>Delivery is in-process and not guaranteed: a handler that throws is logged and not called
 /// again, and an event queued when the process stops is lost.</item>
 /// <item>Times are UTC.</item>
-/// <item>Ids only: the arguments, which may name a person, are not in the event. Read the
+/// <item>Ids only: the values, which may name a person, are not in the event. Read the
 /// notification from <see cref="INotificationInbox"/> when you need it.</item>
 /// </list>
 /// <para>To refresh a page or a SignalR client, <see cref="INotificationFeed"/> is the simpler way.</para>

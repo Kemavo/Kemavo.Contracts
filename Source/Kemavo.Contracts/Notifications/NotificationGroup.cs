@@ -15,13 +15,14 @@ public sealed class NotificationGroup
 	/// <summary>Builds a group. Normally called by generated code.</summary>
 	/// <param name="parent">The enclosing group; null for a top-level group.</param>
 	/// <param name="name">This level's name, for example <c>important</c>.</param>
-	/// <param name="title">The name in the settings panel, in English (a translation key).</param>
-	/// <param name="description">An optional sentence for the settings panel, in English (a translation key).</param>
+	/// <param name="title">The name in the settings, in English (a translation key).</param>
+	/// <param name="description">An optional sentence for the settings, in English (a translation key).</param>
 	/// <param name="channels">On by default; null inherits from <paramref name="parent"/>.</param>
 	/// <param name="configurable">The channels the user may change; null inherits from <paramref name="parent"/>.</param>
-	/// <param name="locked">Channels removed from the configurable ones here and below.</param>
+	/// <param name="locked">Channels taken out of the configurable ones here and below.</param>
 	/// <param name="order">Position among the groups with the same parent.</param>
-	/// <exception cref="ArgumentException">The name or the title is not valid, or the key is longer than 128 characters.</exception>
+	/// <param name="declaration">Where it is declared, for error messages, for example <c>"Plugin.ObservationNotifications (Plugin)"</c>.</param>
+	/// <exception cref="ArgumentException">A name or text is not valid or too long (<see cref="NotificationLimits"/>).</exception>
 	public NotificationGroup(
 		NotificationGroup? parent,
 		string name,
@@ -30,16 +31,16 @@ public sealed class NotificationGroup
 		NotificationChannels? channels = null,
 		NotificationChannels? configurable = null,
 		NotificationChannels locked = NotificationChannels.None,
-		int order = 0)
+		int order = 0,
+		string? declaration = null)
 	{
 		Name = NotificationKey.ValidateName(name, nameof(name));
-		ArgumentException.ThrowIfNullOrWhiteSpace(title);
-
+		Title = NotificationKey.ValidateText(title, NotificationLimits.Title, nameof(title));
+		Description = NotificationKey.ValidateOptionalText(description, NotificationLimits.Description, nameof(description));
 		Parent = parent;
 		Key = NotificationKey.Join(parent?.Key, name);
-		Title = title;
-		Description = string.IsNullOrWhiteSpace(description) ? null : description;
 		Order = order;
+		Declaration = string.IsNullOrWhiteSpace(declaration) ? Key : declaration;
 		(Channels, Configurable) = NotificationRules.Inherit(
 			parent?.Channels ?? NotificationRules.DefaultChannels,
 			parent?.Configurable ?? NotificationRules.DefaultConfigurable,
@@ -52,10 +53,10 @@ public sealed class NotificationGroup
 	/// <summary>This level's name, for example <c>important</c>.</summary>
 	public string Name { get; }
 
-	/// <summary>The name in the settings panel, in English (a translation key).</summary>
+	/// <summary>The name in the settings, in English (a translation key).</summary>
 	public string Title { get; }
 
-	/// <summary>A sentence for the settings panel, in English (a translation key); null when there is none.</summary>
+	/// <summary>A sentence for the settings, in English (a translation key); null when there is none.</summary>
 	public string? Description { get; }
 
 	/// <summary>The enclosing group; null for a top-level group.</summary>
@@ -67,8 +68,11 @@ public sealed class NotificationGroup
 	/// <summary>The channels on by default beneath this group, after inheritance.</summary>
 	public NotificationChannels Channels { get; }
 
-	/// <summary>The channels the user may change beneath this group, after inheritance and <c>Locked</c>.</summary>
+	/// <summary>The channels the user may change beneath this group, after inheritance and locks.</summary>
 	public NotificationChannels Configurable { get; }
+
+	/// <summary>Where it is declared: the class and the assembly. Named in error messages.</summary>
+	public string Declaration { get; }
 
 	/// <summary>The key.</summary>
 	public override string ToString() => Key;

@@ -9,7 +9,7 @@ namespace Kemavo.Contracts.Notifications;
 /// <code>
 /// await foreach (var change in feed.SubscribeAsync(userId, cancellationToken))
 /// {
-///     unread = change.UnreadCount;
+///     unseen = change.UnseenCount;
 ///     await InvokeAsync(StateHasChanged);
 /// }
 /// </code>
@@ -18,9 +18,9 @@ namespace Kemavo.Contracts.Notifications;
 /// subscription is the enumeration: cancelling the token (the circuit's or the component's on
 /// dispose) or leaving the loop ends it, and nothing is left behind.</para>
 /// <para><b>Guarantees.</b> Changes arrive in order. A slow subscriber may miss some, which is
-/// harmless: every change carries the unread count at that moment, so the latest one is enough. The
+/// harmless: every change carries the unseen count at that moment, so the latest one is enough. The
 /// first item is the first change after subscribing, not the current state: read
-/// <see cref="INotificationInbox.UnreadCountAsync"/> first. With more than one server, a feed sees
+/// <see cref="INotificationInbox.UnseenCountAsync"/> first. With more than one server, a feed sees
 /// changes made on other servers only if the notifications plugin relays them.</para>
 /// </remarks>
 public interface INotificationFeed

@@ -22,7 +22,7 @@ namespace Kemavo.Contracts.Generators
 		public static readonly DiagnosticDescriptor OutsideGroup = new(
 			"KN0003",
 			"Notification outside a group",
-			"The notification '{0}' must be declared inside a class marked [NotificationGroup]",
+			"The notification '{0}' must be declared directly inside a class marked [NotificationGroup]",
 			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
 		public static readonly DiagnosticDescriptor InvalidDeclaration = new(
@@ -34,7 +34,7 @@ namespace Kemavo.Contracts.Generators
 		public static readonly DiagnosticDescriptor MissingText = new(
 			"KN0005",
 			"Missing notification text",
-			"The {0} of '{1}' is empty; give it an English text (a translation key)",
+			"The {0} of '{1}' is empty; every notification needs a title, a template and a link",
 			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
 		public static readonly DiagnosticDescriptor KeyTooLong = new(
@@ -47,6 +47,36 @@ namespace Kemavo.Contracts.Generators
 			"KN0007",
 			"Unknown notification channel",
 			"{0} of '{1}' has a flag that is not a NotificationChannels value",
+			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+		public static readonly DiagnosticDescriptor TooLong = new(
+			"KN0008",
+			"Notification text too long",
+			"The {0} of '{1}' is {2} characters long; the most is {3}",
+			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+		public static readonly DiagnosticDescriptor DuplicateTopLevelGroup = new(
+			"KN0009",
+			"Duplicate top-level notification group",
+			"The top-level notification group '{0}' is declared by more than one class in this assembly; declare it once (split it across files with partial) and nest the rest in it",
+			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+		public static readonly DiagnosticDescriptor InvalidPlaceholder = new(
+			"KN0010",
+			"Invalid placeholder",
+			"The {0} of '{1}' has a brace that is not a placeholder: write {{name}} with a C# identifier for a value, and {{{{ or }}}} for a literal brace",
+			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+		public static readonly DiagnosticDescriptor LinkNotRelative = new(
+			"KN0011",
+			"Notification link is not relative",
+			"The link '{0}' of '{1}' must be a relative path such as 'observations/{{slug}}', without a scheme, a host or whitespace",
+			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+		public static readonly DiagnosticDescriptor InvalidIcon = new(
+			"KN0012",
+			"Invalid notification icon",
+			"'{0}' is not a valid icon for '{1}': use 1 to 32 characters of a-z, 0-9, '-' and '_', starting with a letter and ending with a letter or digit, for example 'comment'",
 			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
 		public static DiagnosticDescriptor ById(string id) => id switch

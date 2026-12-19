@@ -7,12 +7,11 @@ namespace Kemavo.Contracts.Notifications;
 /// many. Nothing is found by reflection, so it works under Native AOT and trimming.
 /// </summary>
 /// <remarks>
-/// <para>The notifications plugin resolves <c>IEnumerable&lt;INotificationCatalog&gt;</c> at startup:
-/// it writes the groups and notifications into its database, builds the settings tree from them,
-/// and fails to start when two assemblies use the same key (one assembly is checked at compile
-/// time). Sending a type that no registered catalog lists throws, so a forgotten
-/// <c>AddNotifications()</c> shows up on the first send.</para>
-/// <para>The tree is given by <see cref="NotificationGroup.Parent"/> and <see cref="NotificationType.Group"/>.</para>
+/// The notifications plugin puts all of them together with <see cref="NotificationCatalog"/> at
+/// startup, which fails when two assemblies declare the same key, writes the groups and
+/// notifications into its database and builds its settings from them. A message whose type no
+/// registered catalog has is refused, so a forgotten <c>AddNotifications()</c> shows up on the first send.
+/// The tree is given by <see cref="NotificationGroup.Parent"/> and <see cref="NotificationType.Group"/>.
 /// </remarks>
 public interface INotificationCatalog
 {
@@ -22,6 +21,9 @@ public interface INotificationCatalog
 	/// </summary>
 	IReadOnlyList<NotificationGroup> Groups { get; }
 
-	/// <summary>The notifications, group by group in the order of <see cref="Groups"/>, each group's in declaration order.</summary>
+	/// <summary>
+	/// The notifications, group by group in the order of <see cref="Groups"/>; within a group by
+	/// <see cref="NotificationType.Order"/>, then in declaration order.
+	/// </summary>
 	IReadOnlyList<NotificationType> Types { get; }
 }

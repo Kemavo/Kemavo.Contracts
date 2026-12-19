@@ -2,41 +2,48 @@ using Kemavo.Contracts.Notifications;
 
 namespace Kemavo.Contracts.Tests.Notifications.Sample;
 
-// Declarations as a plugin writes them; the generator in Kemavo.Contracts.Generators implements them.
+// Declarations as a plugin writes them; the generator in Kemavo.Contracts.Generators completes them.
 
+// Grandparent: push on and changeable everywhere beneath, e-mail changeable but off.
 [NotificationGroup("observation", "Observations", Description = "Market observations you follow",
 	Channels = NotificationChannels.Inbox | NotificationChannels.Push,
 	Configurable = NotificationChannels.Inbox | NotificationChannels.Push | NotificationChannels.Credential)]
 public static partial class ObservationNotifications
 {
-	[Notification("commented", "Comment added", "{0} commented on {1}")]
-	public static partial NotificationType Commented { get; }
+	[Notification("commented", "New comment", Icon = "comment",
+		Template = "<b>{author}</b> commented on {observation}: {excerpt}",
+		Link = "observations/{slug}#comment-{commentId}")]
+	public static partial class Commented;
 
-	[NotificationGroup("important", "Important events", Order = 1)]
+	// Parent: locks push for everything beneath it.
+	[NotificationGroup("important", "Important events", Order = 1, Locked = NotificationChannels.Push)]
 	public static partial class Important
 	{
-		[Notification("opened", "Observation opened", "Observation {0} was {1}", Description = "When an observation you follow opens")]
-		public static partial NotificationType Opened { get; }
+		// Order 2: listed after Closed although declared first.
+		[Notification("opened", "Observation opened", Icon = "eye", Order = 2, Description = "When an observation you follow opens",
+			Template = "Observation <b>{name}</b> was {state}", Link = "observations/{slug}")]
+		public static partial class Opened;
 
-		// Push may be changed everywhere in Observations, but not here: it stays on.
-		[Notification("closed", "Observation closed", "Observation {0} was closed", Locked = NotificationChannels.Push)]
-		public static partial NotificationType Closed { get; }
+		[Notification("closed", "Observation closed", Icon = "lock", Order = 1,
+			Template = "Observation <b>{name}</b> was closed", Link = "observations/{slug}")]
+		public static partial class Closed;
 
-		// Always e-mailed (required), push changes as in the group.
-		[Notification("deleted", "Observation deleted", "Observation {0} was deleted",
-			Channels = NotificationChannels.Inbox | NotificationChannels.Push | NotificationChannels.Credential,
-			Locked = NotificationChannels.Credential)]
-		public static partial NotificationType Deleted { get; }
+		// Override: allows push again here, and makes the e-mail required.
+		[Notification("deleted", "Observation deleted",
+			Channels = NotificationChannels.Inbox | NotificationChannels.Credential,
+			Configurable = NotificationChannels.Inbox | NotificationChannels.Push,
+			Template = "Observation <b>{name}</b> was deleted", Link = "observations")]
+		public static partial class Deleted;
 	}
 
 	// Order 0: listed before Important although declared after it.
 	[NotificationGroup("digest", "Digests")]
 	public static partial class Digest
 	{
-		// Nothing on by default; only an e-mail the user may turn on.
-		[Notification("weekly", "Weekly digest", "Your week: {0} observations",
-			Channels = NotificationChannels.None, Configurable = NotificationChannels.Credential)]
-		public static partial NotificationType Weekly { get; }
+		// Nothing on by default; only an e-mail the user may turn on. A keyword as a placeholder.
+		[Notification("weekly", "Weekly digest", Channels = NotificationChannels.None, Configurable = NotificationChannels.Credential,
+			Template = "Your week: {count} observations, {event} first {{beta}}", Link = "digests")]
+		public static partial class Weekly;
 	}
 }
 
@@ -45,8 +52,8 @@ public static partial class ObservationNotifications
 	Channels = NotificationChannels.Inbox | NotificationChannels.Credential, Configurable = NotificationChannels.None)]
 internal static partial class SecurityNotifications
 {
-	[Notification("sign-in", "New sign-in", "New sign-in from {0}")]
-	internal static partial NotificationType SignIn { get; }
+	[Notification("sign-in", "New sign-in", Icon = "shield", Template = "New sign-in from {device}", Link = "account/sessions")]
+	internal static partial class SignIn;
 }
 
 // A group nested in a plain class is a top-level group.
@@ -55,7 +62,7 @@ public static partial class SamplePlugin
 	[NotificationGroup("sample", "Sample plugin")]
 	public static partial class Notifications
 	{
-		[Notification("ready", "Ready", "The plugin is ready")]
-		public static partial NotificationType Ready { get; }
+		[Notification("ready", "Ready", Template = "The plugin is ready", Link = "sample")]
+		public static partial class Ready;
 	}
 }

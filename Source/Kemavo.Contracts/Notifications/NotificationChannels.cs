@@ -1,16 +1,14 @@
 namespace Kemavo.Contracts.Notifications;
 
 /// <summary>
-/// The ways a notification reaches a user, as flags. A group or a notification sets two of them:
-/// <c>Channels</c> (on by default) and <c>Configurable</c> (the channels the user may change).
-/// APIs that are about one channel (<see cref="NotificationChoice"/>,
-/// <see cref="INotificationPreferences.SetAsync"/>, <see cref="NotificationRules.IsEnabled"/>)
-/// take exactly one flag.
+/// The ways a notification reaches a user, as flags. Every group and notification has two sets:
+/// the channels on by default (<c>Channels</c>) and those the user may change (<c>Configurable</c>);
+/// see <see cref="NotificationGroupAttribute"/>.
 /// </summary>
 /// <remarks>
 /// The values are stored with the users' choices and never change meaning. How a notification is
-/// actually delivered on a channel (which devices, which address, in which language) is the
-/// notifications plugin's business, not the sender's.
+/// delivered on a channel (which devices, which address, in which language) is the notifications
+/// plugin's business, not the sender's.
 /// </remarks>
 [Flags]
 public enum NotificationChannels
@@ -28,8 +26,8 @@ public enum NotificationChannels
 	Push = 2,
 
 	/// <summary>
-	/// A message to the user's contact credential (a Zonit <c>Credential</c>): today the account's e-mail address, perhaps a
-	/// phone number later. The notifications plugin picks the address.
+	/// A message to the user's contact credential (a Zonit <c>Credential</c>): today the account's
+	/// e-mail address, perhaps a phone number later. The notifications plugin picks the address.
 	/// </summary>
 	Credential = 4,
 }

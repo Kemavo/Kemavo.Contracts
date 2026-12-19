@@ -67,12 +67,13 @@ namespace Kemavo.Contracts.Generators
 	/// <summary>A diagnostic found while reading a declaration, reported later.</summary>
 	internal sealed record Problem(string Id, LocationInfo Location, string Argument);
 
-	/// <summary>A type that encloses a group, outermost first, the group itself last.</summary>
-	internal sealed record EnclosingType(string Name, string Keyword, bool IsGroup);
+	/// <summary>A type around a group, outermost first, the group itself last.</summary>
+	internal sealed record EnclosingType(string Name, string Keyword, bool IsStatic);
 
 	/// <summary>A class marked [NotificationGroup].</summary>
 	internal sealed record GroupModel(
 		string Id,
+		string Display,
 		string? ParentId,
 		string Namespace,
 		EquatableArray<EnclosingType> Chain,
@@ -87,23 +88,27 @@ namespace Kemavo.Contracts.Generators
 		bool CanEmit,
 		EquatableArray<Problem> Problems);
 
-	/// <summary>A property marked [Notification].</summary>
+	/// <summary>A class marked [Notification].</summary>
 	internal sealed record NotificationModel(
+		string Id,
+		string Display,
+		string ClassName,
 		string ContainingId,
 		bool InGroup,
-		string PropertyName,
-		string Accessibility,
 		string Name,
 		string Title,
 		string Template,
+		string Link,
+		string? Icon,
 		string? Description,
 		int? Channels,
 		int? Configurable,
 		int Locked,
+		int Order,
 		LocationInfo Location,
 		bool CanEmit,
 		EquatableArray<Problem> Problems);
 
 	/// <summary>What the generator needs to know about the compilation itself.</summary>
-	internal sealed record AssemblyModel(string SafeName, bool HasDependencyInjection);
+	internal sealed record AssemblyModel(string Name, string SafeName, bool HasDependencyInjection);
 }

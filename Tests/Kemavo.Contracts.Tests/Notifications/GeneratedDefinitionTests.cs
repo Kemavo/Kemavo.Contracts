@@ -1,8 +1,8 @@
 using Kemavo.Contracts.Notifications;
 using Kemavo.Contracts.Tests.Notifications.Sample;
 using Microsoft.Extensions.DependencyInjection;
-using Owner = Zonit.Extensions.Owner;
 using static Kemavo.Contracts.Notifications.NotificationChannels;
+using Owner = Zonit.Extensions.Owner;
 
 namespace Kemavo.Contracts.Tests.Notifications;
 
@@ -10,54 +10,71 @@ namespace Kemavo.Contracts.Tests.Notifications;
 public sealed class GeneratedDefinitionTests
 {
 	[Fact]
-	public void Keys_join_the_names_of_every_level()
+	public void Keys_join_the_names_of_every_level_and_are_constants()
 	{
-		Assert.Equal("observation", ObservationNotifications.Group.Key);
-		Assert.Equal("observation.important", ObservationNotifications.Important.Group.Key);
+		Assert.Equal("observation", ObservationNotifications.Key);
+		Assert.Equal("observation.important", ObservationNotifications.Important.Key);
 		Assert.Equal("observation.important.opened", ObservationNotifications.Important.Opened.Key);
-		Assert.Equal("observation.commented", ObservationNotifications.Commented.Key);
-		Assert.Equal("sample.ready", SamplePlugin.Notifications.Ready.Key);
+		Assert.Equal("observation.important.opened", ObservationNotifications.Important.Opened.Type.Key);
+		Assert.Equal("sample.ready", SamplePlugin.Notifications.Ready.Type.Key);
+		Assert.Equal(ObservationNotifications.Important.Key, ObservationNotifications.Important.Group.Key);
 	}
 
 	[Fact]
-	public void Texts_and_the_tree_come_from_the_attributes()
+	public void Texts_icon_link_and_the_tree_come_from_the_attributes()
 	{
-		var opened = ObservationNotifications.Important.Opened;
+		var opened = ObservationNotifications.Important.Opened.Type;
 
-		Assert.Equal("opened", opened.Name);
 		Assert.Equal("Observation opened", opened.Title);
-		Assert.Equal("Observation {0} was {1}", opened.Template);
+		Assert.Equal("Observation <b>{name}</b> was {state}", opened.Template);
+		Assert.Equal("observations/{slug}", opened.Link);
+		Assert.Equal("eye", opened.Icon);
 		Assert.Equal("When an observation you follow opens", opened.Description);
+		Assert.Equal(["name", "state", "slug"], opened.Placeholders);
 		Assert.Same(ObservationNotifications.Important.Group, opened.Group);
 		Assert.Same(ObservationNotifications.Group, opened.Group.Parent);
-		Assert.Null(ObservationNotifications.Group.Parent);
 		Assert.Null(SamplePlugin.Notifications.Group.Parent);
-		Assert.Equal("Market observations you follow", ObservationNotifications.Group.Description);
-		Assert.Null(ObservationNotifications.Commented.Description);
-		Assert.Same(opened, ObservationNotifications.Important.Opened);
+		Assert.Null(ObservationNotifications.Important.Closed.Type.Description);
+		Assert.Equal(
+			"Kemavo.Contracts.Tests.Notifications.Sample.ObservationNotifications.Important.Opened (Kemavo.Contracts.Tests)",
+			opened.Declaration);
 	}
 
 	[Fact]
-	public void Channels_are_inherited_overridden_and_locked()
+	public void Three_levels_inherit_with_the_lock_of_the_middle_one()
 	{
-		Assert.Equal((Inbox | Push, Inbox | Push | Credential), Channels(ObservationNotifications.Important.Opened));
-		Assert.Equal((Inbox | Push, Inbox | Credential), Channels(ObservationNotifications.Important.Closed));
-		Assert.Equal((Inbox | Push | Credential, Inbox | Push), Channels(ObservationNotifications.Important.Deleted));
-		Assert.Equal((None, Credential), Channels(ObservationNotifications.Digest.Weekly));
-		Assert.Equal((Inbox | Credential, None), Channels(SecurityNotifications.SignIn));
-		Assert.Equal((Inbox, Inbox), Channels(SamplePlugin.Notifications.Ready));
+		Assert.Equal((Inbox | Push, Inbox | Push | Credential), Channels(ObservationNotifications.Group));
+		Assert.Equal((Inbox | Push, Inbox | Credential), Channels(ObservationNotifications.Important.Group));
+		Assert.Equal((Inbox | Push, Inbox | Credential), Channels(ObservationNotifications.Important.Opened.Type));
+		Assert.Equal((Inbox | Credential, Inbox | Push), Channels(ObservationNotifications.Important.Deleted.Type));
+		Assert.Equal((Inbox | Push, Inbox | Push | Credential), Channels(ObservationNotifications.Commented.Type));
+		Assert.Equal((None, Credential), Channels(ObservationNotifications.Digest.Weekly.Type));
+		Assert.Equal((Inbox | Credential, None), Channels(SecurityNotifications.SignIn.Type));
+		Assert.Equal((Inbox, Inbox), Channels(SamplePlugin.Notifications.Ready.Type));
 
-		static (NotificationChannels, NotificationChannels) Channels(NotificationType type) => (type.Channels, type.Configurable);
+		static (NotificationChannels, NotificationChannels) Channels(object definition) => definition switch
+		{
+			NotificationGroup group => (group.Channels, group.Configurable),
+			NotificationType type => (type.Channels, type.Configurable),
+			_ => throw new ArgumentException(null, nameof(definition)),
+		};
 	}
 
 	[Fact]
-	public void The_lock_keeps_push_on_where_the_group_lets_users_change_it()
+	public void Create_takes_one_named_value_per_placeholder()
 	{
-		NotificationChoice[] pushOffForTheGroup = [new("observation", Push, false)];
+		var message = ObservationNotifications.Important.Opened.Create(name: "Gas", state: "opened", slug: "gas-1");
 
-		Assert.False(NotificationRules.IsEnabled(ObservationNotifications.Important.Opened, Push, pushOffForTheGroup));
-		Assert.True(NotificationRules.IsEnabled(ObservationNotifications.Important.Closed, Push, pushOffForTheGroup));
-		Assert.True(NotificationRules.IsEnabled(ObservationNotifications.Important.Deleted, Credential, [new("observation.important.deleted", Credential, false)]));
+		Assert.Equal("observation.important.opened", message.Type);
+		Assert.Equal(new Dictionary<string, string> { ["name"] = "Gas", ["state"] = "opened", ["slug"] = "gas-1" }, message.Values);
+
+		var commented = ObservationNotifications.Commented.Create(author: "Anna", observation: "Gas", excerpt: "<script>", slug: "gas-1", commentId: "42");
+		Assert.Equal("<script>", commented.Values["excerpt"]);
+
+		var weekly = ObservationNotifications.Digest.Weekly.Create(count: "3", @event: "Gas");
+		Assert.Equal(["count", "event"], weekly.Values.Keys.Order(StringComparer.Ordinal));
+
+		Assert.Empty(SamplePlugin.Notifications.Ready.Create().Values);
 	}
 
 	[Fact]
@@ -70,49 +87,47 @@ public sealed class GeneratedDefinitionTests
 		var descriptor = Assert.Single(services);
 		Assert.Equal(typeof(INotificationCatalog), descriptor.ServiceType);
 		Assert.Equal(ServiceLifetime.Singleton, descriptor.Lifetime);
-		Assert.IsAssignableFrom<INotificationCatalog>(descriptor.ImplementationInstance);
 	}
 
 	[Fact]
-	public void The_catalog_lists_groups_parents_first_by_order_then_declaration()
+	public void The_catalog_orders_groups_and_notifications_by_order_then_declaration()
 	{
 		var catalog = Catalog();
 
+		Assert.Equal(["observation", "observation.digest", "observation.important", "security", "sample"], catalog.Groups.Select(g => g.Key));
 		Assert.Equal(
-			["observation", "observation.digest", "observation.important", "security", "sample"],
-			catalog.Groups.Select(g => g.Key));
-		Assert.Equal(
-			["observation.commented", "observation.digest.weekly", "observation.important.opened", "observation.important.closed", "observation.important.deleted", "security.sign-in", "sample.ready"],
+			["observation.commented", "observation.digest.weekly", "observation.important.deleted", "observation.important.closed", "observation.important.opened", "security.sign-in", "sample.ready"],
 			catalog.Types.Select(t => t.Key));
-		Assert.Same(ObservationNotifications.Important.Opened, catalog.Types[2]);
+		Assert.Same(ObservationNotifications.Important.Opened.Type, catalog.Types[4]);
 	}
 
 	[Fact]
-	public async Task Sending_takes_one_line_one_or_several_recipients_or_a_request()
+	public void The_combined_catalog_finds_a_message_type()
+	{
+		var combined = new NotificationCatalog([Catalog()]);
+		var message = ObservationNotifications.Important.Closed.Create(name: "Gas", slug: "gas-1");
+
+		Assert.Same(ObservationNotifications.Important.Closed.Type, combined.FindType(message.Type));
+	}
+
+	[Fact]
+	public async Task Sending_to_one_several_or_everyone()
 	{
 		var recorder = new Recorder();
 		INotifications notifications = recorder;
 		var me = Owner.User(Guid.NewGuid());
 		var colleague = Owner.User(Guid.NewGuid());
+		var opened = ObservationNotifications.Important.Opened.Create(name: "Gas", state: "opened", slug: "gas-1");
 
-		await notifications.SendAsync(ObservationNotifications.Important.Opened, me, "Gas", "opened");
-		await notifications.SendAsync(ObservationNotifications.Important.Opened, [me, colleague], "Gas", "opened");
-		await notifications.SendAsync(ObservationNotifications.Commented, me);
-		await notifications.SendAsync(new NotificationRequest(ObservationNotifications.Important.Opened, [me, Owner.Organization(Guid.NewGuid())], ["Gas", "opened"])
-		{
-			Link = "observations/42",
-			Image = "https://cdn.example.com/observations/42.png",
-			Subject = "observation:42",
-		});
+		await notifications.SendAsync(opened, me);
+		await notifications.SendAsync(opened with { Image = "https://cdn.example.com/u/anna.png", Extra = "1 reaction" }, [me, colleague]);
+		await notifications.BroadcastAsync(SamplePlugin.Notifications.Ready.Create());
 
-		Assert.Equal([me], recorder.Requests[0].Recipients);
-		Assert.Equal(["Gas", "opened"], recorder.Requests[0].Arguments);
-		Assert.Equal([me, colleague], recorder.Requests[1].Recipients);
-		Assert.Empty(recorder.Requests[2].Arguments);
-		Assert.Equal("observations/42", recorder.Requests[3].Link.Value);
-		Assert.Equal("https://cdn.example.com/observations/42.png", recorder.Requests[3].Image.Value);
-		Assert.Equal("observation:42", recorder.Requests[3].Subject);
-		Assert.Null(recorder.Requests[3].OccurredAt);
+		Assert.Equal([me], recorder.Sends[0].Recipients);
+		Assert.Equal([me, colleague], recorder.Sends[1].Recipients);
+		Assert.Equal("1 reaction", recorder.Sends[1].Message.Extra);
+		Assert.Equal("https://cdn.example.com/u/anna.png", recorder.Sends[1].Message.Image.Value);
+		Assert.Null(recorder.Sends[2].Recipients);
 	}
 
 	private static INotificationCatalog Catalog()
@@ -120,11 +135,17 @@ public sealed class GeneratedDefinitionTests
 
 	private sealed class Recorder : INotifications
 	{
-		public List<NotificationRequest> Requests { get; } = [];
+		public List<(NotificationMessage Message, IReadOnlyList<Owner>? Recipients)> Sends { get; } = [];
 
-		public ValueTask SendAsync(NotificationRequest request, CancellationToken cancellationToken = default)
+		public ValueTask SendAsync(NotificationMessage message, IReadOnlyList<Owner> recipients, CancellationToken cancellationToken = default)
 		{
-			Requests.Add(request);
+			Sends.Add((message, recipients));
+			return ValueTask.CompletedTask;
+		}
+
+		public ValueTask BroadcastAsync(NotificationMessage message, CancellationToken cancellationToken = default)
+		{
+			Sends.Add((message, null));
 			return ValueTask.CompletedTask;
 		}
 	}
