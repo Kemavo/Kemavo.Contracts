@@ -3,18 +3,14 @@ using Zonit.Extensions;
 namespace Kemavo.Contracts.Notifications;
 
 /// <summary>
-/// One notification to send: which type, the value of each placeholder, and the optional parts of
-/// its display. Made by a notification class's generated <c>Create</c> method, which takes exactly
-/// the type's placeholders:
-/// <code>
-/// var message = ObservationNotifications.Important.Opened.Create(name: "Gas", state: "opened", slug: "gas-1")
-///     with { Image = author.AvatarUrl, Extra = "1 reaction" };
-/// await notifications.SendAsync(message, owner);
-/// </code>
+/// The serializable form of a <see cref="Notification"/> (<see cref="Notification.ToMessage"/>): which
+/// type, the value of each placeholder, and the optional parts of its display. The notifications
+/// plugin stores or queues it; a notifications service in another process can take it as it is.
 /// </summary>
 /// <remarks>
-/// <para>It holds the type's key, not the <see cref="NotificationType"/>, and plain values, so it
-/// serializes as it is (a notifications service in another process can take it).</para>
+/// <para>It holds the type's key, not the <see cref="NotificationType"/>, and plain values. Look the
+/// type up with <see cref="NotificationCatalog.FindType"/> and check the values against its
+/// <see cref="NotificationType.Placeholders"/> before using a message that came from outside.</para>
 /// <para><b>The display</b> follows the usual shape of a notification: <see cref="Image"/> (an avatar
 /// or a photo) with the type's icon as a badge on it, the text (the type's template filled with the
 /// values), the time (<see cref="OccurredAt"/>) and an optional <see cref="Extra"/> line.</para>
@@ -27,7 +23,7 @@ namespace Kemavo.Contracts.Notifications;
 /// </remarks>
 public sealed record NotificationMessage
 {
-	/// <summary>Creates a message. Normally called by a generated <c>Create</c> method.</summary>
+	/// <summary>Creates a message. Normally made by <see cref="Notification.ToMessage"/> or by deserialization.</summary>
 	/// <param name="type">The key of the notification type, for example <c>observation.important.opened</c>.</param>
 	/// <param name="values">The value of each placeholder, by name.</param>
 	/// <exception cref="ArgumentException">The key is blank, a name is not an identifier, or a value is longer than <see cref="NotificationLimits.Value"/>.</exception>

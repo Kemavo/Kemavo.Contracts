@@ -83,6 +83,7 @@ namespace Kemavo.Contracts.Generators
 		int? Channels,
 		int? Configurable,
 		int Locked,
+		string? Lifetime,
 		int Order,
 		LocationInfo Location,
 		bool CanEmit,
@@ -102,6 +103,7 @@ namespace Kemavo.Contracts.Generators
 		string? Collapsed,
 		string? Icon,
 		string? Description,
+		string? Lifetime,
 		int? Channels,
 		int? Configurable,
 		int Locked,
@@ -109,6 +111,9 @@ namespace Kemavo.Contracts.Generators
 		LocationInfo Location,
 		bool CanEmit,
 		EquatableArray<Problem> Problems);
+
+	/// <summary>A non-abstract class deriving from NotificationAudience.</summary>
+	internal sealed record AudienceModel(string Id, bool CanEmit, EquatableArray<Problem> Problems);
 
 	/// <summary>What the generator needs to know about the compilation itself.</summary>
 	internal sealed record AssemblyModel(string Name, string SafeName, bool HasDependencyInjection);

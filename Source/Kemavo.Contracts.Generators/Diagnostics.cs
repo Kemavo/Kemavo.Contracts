@@ -82,13 +82,19 @@ namespace Kemavo.Contracts.Generators
 		public static readonly DiagnosticDescriptor CollapsedPlaceholder = new(
 			"KN0013",
 			"Collapsed template uses an unknown placeholder",
-			"The collapsed template of '{0}' uses {{{1}}}, which the template does not have; it may use the template's placeholders and {{others}}",
+			"The collapsed template of '{0}' uses {{{1}}}, which the template does not have; it may use the template's placeholders, {{count}} and {{others}}",
 			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
 		public static readonly DiagnosticDescriptor ReservedOthers = new(
 			"KN0014",
 			"Reserved placeholder",
-			"The {0} of '{1}' uses {{others}}, which is reserved for the collapsed template; rename the placeholder",
+			"The {0} of '{1}' uses {{{2}}}, which is reserved for the collapsed template; rename the placeholder",
+			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+		public static readonly DiagnosticDescriptor InvalidLifetime = new(
+			"KN0015",
+			"Invalid notification lifetime",
+			"'{0}' is not a valid lifetime for '{1}': a whole number and m, h or d, from 1 minute to 365 days, for example '30m', '12h' or '7d'",
 			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
 		public static DiagnosticDescriptor ById(string id) => id switch

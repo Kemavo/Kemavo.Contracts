@@ -22,6 +22,8 @@ namespace Kemavo.Contracts.Generators
 	{
 		private const string GroupAttributeName = "Kemavo.Contracts.Notifications.NotificationGroupAttribute";
 		private const string NotificationAttributeName = "Kemavo.Contracts.Notifications.NotificationAttribute";
+		private const string NotificationBaseName = "Kemavo.Contracts.Notifications.Notification";
+		private const string AudienceBaseName = "Kemavo.Contracts.Notifications.NotificationAudience";
 		private const string Ns = "global::Kemavo.Contracts.Notifications.";
 		private const int KnownChannels = 1 | 2 | 4;
 
@@ -33,6 +35,7 @@ namespace Kemavo.Contracts.Generators
 		private const int MaxTemplate = 500;
 		private const int MaxLink = 200;
 		private const int MaxIcon = 32;
+		private const string Count = "count";
 		private const string Others = "others";
 
 		/// <inheritdoc />
@@ -45,8 +48,12 @@ namespace Kemavo.Contracts.Generators
 
 			var notifications = context.SyntaxProvider.ForAttributeWithMetadataName(
 				NotificationAttributeName,
-				static (node, _) => node is ClassDeclarationSyntax,
+				static (node, _) => node is TypeDeclarationSyntax,
 				static (ctx, ct) => ReadNotification(ctx, ct));
+
+			var audiences = context.SyntaxProvider.CreateSyntaxProvider(
+				static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
+				static (ctx, ct) => ReadAudience(ctx, ct));
 
 			var assembly = context.CompilationProvider.Select(static (compilation, _) => new AssemblyModel(
 				compilation.AssemblyName ?? "Assembly",
@@ -56,9 +63,10 @@ namespace Kemavo.Contracts.Generators
 
 			var all = groups.Where(static g => g is not null).Collect()
 				.Combine(notifications.Where(static n => n is not null).Collect())
+				.Combine(audiences.Where(static a => a is not null).Collect())
 				.Combine(assembly);
 
-			context.RegisterSourceOutput(all, static (spc, source) => Execute(spc, source.Left.Left!, source.Left.Right!, source.Right));
+			context.RegisterSourceOutput(all, static (spc, source) => Execute(spc, source.Left.Left.Left!, source.Left.Left.Right!, source.Left.Right!, source.Right));
 		}
 
 		// ---------------------------------------------------------------- reading
@@ -105,6 +113,7 @@ namespace Kemavo.Contracts.Generators
 				NullableInt(named, "Channels"),
 				NullableInt(named, "Configurable"),
 				NullableInt(named, "Locked") ?? 0,
+				String(named, "Lifetime"),
 				NullableInt(named, "Order") ?? 0,
 				location,
 				problems.Count == 0,
@@ -124,8 +133,11 @@ namespace Kemavo.Contracts.Generators
 			var problems = ImmutableArray.CreateBuilder<Problem>();
 			var display = type.ToDisplayString();
 
-			if (!type.IsStatic)
-				problems.Add(new Problem("KN0004", location, $"Declare the notification '{display}' as 'public static partial class {type.Name};'"));
+			var shape = $"Declare the notification '{display}' as 'public sealed partial class {type.Name};'";
+			if (type.IsStatic || type.IsAbstract || !type.IsSealed || type.TypeKind != TypeKind.Class || type.IsRecord)
+				problems.Add(new Problem("KN0004", location, shape + ": a sealed class, not static, abstract or a record"));
+			if (type.BaseType is { } baseType && baseType.SpecialType != SpecialType.System_Object && baseType.ToDisplayString() != NotificationBaseName)
+				problems.Add(new Problem("KN0004", location, shape + ": the generator makes it derive from Notification, so it cannot have a base class of its own"));
 			CheckEnclosing(type, location, display, problems, cancellationToken);
 
 			var inGroup = type.ContainingType is { } containing && IsGroup(containing);
@@ -143,6 +155,7 @@ namespace Kemavo.Contracts.Generators
 				String(named, "Collapsed"),
 				String(named, "Icon"),
 				String(named, "Description"),
+				String(named, "Lifetime"),
 				NullableInt(named, "Channels"),
 				NullableInt(named, "Configurable"),
 				NullableInt(named, "Locked") ?? 0,
@@ -150,6 +163,38 @@ namespace Kemavo.Contracts.Generators
 				location,
 				inGroup && problems.Count == 0,
 				new EquatableArray<Problem>(problems.ToImmutable()));
+		}
+
+		private static AudienceModel? ReadAudience(GeneratorSyntaxContext ctx, CancellationToken cancellationToken)
+		{
+			if (ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, cancellationToken) is not INamedTypeSymbol type || type.IsAbstract)
+				return null;
+
+			var isAudience = false;
+			for (var current = type.BaseType; current is not null; current = current.BaseType)
+			{
+				if (current.ToDisplayString() == AudienceBaseName)
+				{
+					isAudience = true;
+					break;
+				}
+			}
+
+			if (!isAudience)
+				return null;
+
+			var location = LocationInfo.From(type.Locations.FirstOrDefault());
+			var problems = ImmutableArray.CreateBuilder<Problem>();
+			var display = type.ToDisplayString();
+			for (var current = type; current is not null; current = current.ContainingType)
+			{
+				if (current.IsGenericType)
+					problems.Add(new Problem("KN0004", location, $"The notification audience '{display}' cannot be generic or inside a generic type: AddNotifications() registers it by its type"));
+				if (current.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal))
+					problems.Add(new Problem("KN0004", location, $"The notification audience '{display}' must be public or internal, and so must the types around it, so AddNotifications() can register it"));
+			}
+
+			return new AudienceModel(Id(type), problems.Count == 0, new EquatableArray<Problem>(problems.ToImmutable()));
 		}
 
 		/// <summary>The type and every type around it: partial, not generic, public or internal, not inside a notification.</summary>
@@ -221,12 +266,15 @@ namespace Kemavo.Contracts.Generators
 
 		// ---------------------------------------------------------------- checking
 
-		private static void Execute(SourceProductionContext context, ImmutableArray<GroupModel> groups, ImmutableArray<NotificationModel> notifications, AssemblyModel assembly)
+		private static void Execute(SourceProductionContext context, ImmutableArray<GroupModel> groups, ImmutableArray<NotificationModel> notifications, ImmutableArray<AudienceModel> audiences, AssemblyModel assembly)
 		{
-			if (groups.IsDefaultOrEmpty && notifications.IsDefaultOrEmpty)
+			if (groups.IsDefaultOrEmpty && notifications.IsDefaultOrEmpty && audiences.IsDefaultOrEmpty)
 				return;
 
-			foreach (var problem in groups.SelectMany(g => g.Problems).Concat(notifications.SelectMany(n => n.Problems)))
+			// A class declared in several partial files is read once per file: keep one.
+			var uniqueAudiences = audiences.GroupBy(a => a.Id).Select(g => g.First()).OrderBy(a => a.Id, StringComparer.Ordinal).ToList();
+
+			foreach (var problem in groups.SelectMany(g => g.Problems).Concat(notifications.SelectMany(n => n.Problems)).Concat(uniqueAudiences.SelectMany(a => a.Problems)))
 				context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ById(problem.Id), problem.Location.ToLocation(), problem.Argument));
 
 			var byId = new Dictionary<string, GroupModel>(StringComparer.Ordinal);
@@ -258,6 +306,7 @@ namespace Kemavo.Contracts.Generators
 				CheckText(context, at, "title", group.Title, MaxTitle, key, required: true);
 				CheckText(context, at, "description", group.Description, MaxDescription, key, required: false);
 				CheckChannels(context, at, key, group.Channels, group.Configurable, group.Locked);
+				CheckLifetime(context, at, group.Lifetime, key);
 				if (!used.Add(key))
 				{
 					var isTopLevel = group.ParentId is null || !byId.ContainsKey(group.ParentId);
@@ -283,6 +332,7 @@ namespace Kemavo.Contracts.Generators
 				CheckText(context, at, "link", notification.Link, MaxLink, key, required: true);
 				CheckText(context, at, "collapsed template", notification.Collapsed, MaxTemplate, key, required: false);
 				CheckChannels(context, at, key, notification.Channels, notification.Configurable, notification.Locked);
+				CheckLifetime(context, at, notification.Lifetime, key);
 
 				if (notification.Icon is not null && !IsValidName(notification.Icon, MaxIcon))
 					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidIcon, at, notification.Icon, key));
@@ -292,18 +342,18 @@ namespace Kemavo.Contracts.Generators
 				var names = new List<string>();
 				if (!Placeholders(notification.Template, names))
 					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidPlaceholder, at, "template", key));
-				if (names.Contains(Others))
-					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ReservedOthers, at, "template", key));
+				foreach (var reserved in names.Where(IsReserved))
+					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ReservedOthers, at, "template", key, reserved));
 				var inTemplate = names.ToList();
 
 				var inLink = new List<string>();
 				if (!Placeholders(notification.Link, inLink))
 					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidPlaceholder, at, "link", key));
-				if (inLink.Contains(Others))
-					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ReservedOthers, at, "link", key));
+				foreach (var reserved in inLink.Where(IsReserved))
+					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ReservedOthers, at, "link", key, reserved));
 				foreach (var name in inLink.Where(n => !names.Contains(n)))
 					names.Add(name);
-				names.Remove(Others);
+				names.RemoveAll(IsReserved);
 				placeholders[notification.Id] = names;
 
 				if (!string.IsNullOrWhiteSpace(notification.Collapsed))
@@ -311,7 +361,7 @@ namespace Kemavo.Contracts.Generators
 					var inCollapsed = new List<string>();
 					if (!Placeholders(notification.Collapsed!, inCollapsed))
 						context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidPlaceholder, at, "collapsed template", key));
-					foreach (var name in inCollapsed.Where(n => n != Others && !inTemplate.Contains(n)))
+					foreach (var name in inCollapsed.Where(n => !IsReserved(n) && !inTemplate.Contains(n)))
 						context.ReportDiagnostic(Diagnostic.Create(Diagnostics.CollapsedPlaceholder, at, key, name));
 				}
 
@@ -319,7 +369,31 @@ namespace Kemavo.Contracts.Generators
 					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.DuplicateKey, at, key));
 			}
 
-			Emit(context, byId, notifications, placeholders, assembly, KeyOf);
+			Emit(context, byId, notifications, placeholders, uniqueAudiences.Where(a => a.CanEmit).Select(a => a.Id).ToList(), assembly, KeyOf);
+		}
+
+		private static bool IsReserved(string placeholder) => placeholder is Count or Others;
+
+		/// <summary>The same rule as NotificationLifetime at run time: digits and m, h or d; 1 minute to 365 days.</summary>
+		private static void CheckLifetime(SourceProductionContext context, Location at, string? lifetime, string key)
+		{
+			if (string.IsNullOrWhiteSpace(lifetime))
+				return;
+
+			var text = lifetime!;
+			var valid = text.Length is >= 2 and <= 8
+				&& text.Take(text.Length - 1).All(c => c is >= '0' and <= '9')
+				&& int.TryParse(text.Substring(0, text.Length - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var amount)
+				&& text[text.Length - 1] switch
+				{
+					'm' => amount >= 1 && amount <= 365 * 24 * 60,
+					'h' => amount >= 1 && amount <= 365 * 24,
+					'd' => amount >= 1 && amount <= 365,
+					_ => false,
+				};
+
+			if (!valid)
+				context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidLifetime, at, text, key));
 		}
 
 		private static void CheckName(SourceProductionContext context, Location at, string name, string key)
@@ -465,12 +539,17 @@ namespace Kemavo.Contracts.Generators
 			Dictionary<string, GroupModel> byId,
 			ImmutableArray<NotificationModel> notifications,
 			Dictionary<string, List<string>> placeholders,
+			List<string> audiences,
 			AssemblyModel assembly,
 			Func<GroupModel, string> keyOf)
 		{
 			var emitted = byId.Values.Where(g => g.CanEmit).ToList();
 			if (emitted.Count == 0)
+			{
+				if (audiences.Count > 0 && assembly.HasDependencyInjection)
+					context.AddSource("NotificationRegistration.g.cs", WriteRegistration(assembly, hasCatalog: false, audiences));
 				return;
+			}
 
 			var notificationsByGroup = notifications
 				.Where(n => n.CanEmit && byId.TryGetValue(n.ContainingId, out var g) && g.CanEmit)
@@ -503,12 +582,12 @@ namespace Kemavo.Contracts.Generators
 			Visit(null);
 
 			var types = ordered
-				.SelectMany(g => notificationsByGroup.TryGetValue(g.Id, out var list) ? list.Select(n => n.Id + ".Type") : Enumerable.Empty<string>())
+				.SelectMany(g => notificationsByGroup.TryGetValue(g.Id, out var list) ? list.Select(n => n.Id + ".Definition") : Enumerable.Empty<string>())
 				.ToList();
 			context.AddSource("NotificationCatalog.g.cs", WriteCatalog(assembly, ordered.Select(g => g.Id + ".Group").ToList(), types));
 
 			if (assembly.HasDependencyInjection)
-				context.AddSource("NotificationRegistration.g.cs", WriteRegistration(assembly));
+				context.AddSource("NotificationRegistration.g.cs", WriteRegistration(assembly, hasCatalog: true, audiences));
 		}
 
 		private static string WriteGroup(
@@ -551,6 +630,7 @@ namespace Kemavo.Contracts.Generators
 			sb.Append(indent).Append("\tchannels: ").Append(Channels(group.Channels)).AppendLine(",");
 			sb.Append(indent).Append("\tconfigurable: ").Append(Channels(group.Configurable)).AppendLine(",");
 			sb.Append(indent).Append("\tlocked: ").Append(Channels(group.Locked)).AppendLine(",");
+			sb.Append(indent).Append("\tlifetime: ").Append(LiteralOrNull(string.IsNullOrWhiteSpace(group.Lifetime) ? null : group.Lifetime)).AppendLine(",");
 			sb.Append(indent).Append("\torder: ").Append(group.Order.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
 			sb.Append(indent).Append("\tdeclaration: ").Append(Literal(group.Display + " (" + assembly.Name + ")")).AppendLine(");");
 			sb.AppendLine();
@@ -577,7 +657,7 @@ namespace Kemavo.Contracts.Generators
 
 		private static void WriteNotification(StringBuilder sb, string indent, GroupModel group, NotificationModel notification, string key, List<string> names, AssemblyModel assembly)
 		{
-			sb.Append(indent).Append("static partial class ").AppendLine(notification.ClassName);
+			sb.Append(indent).Append("sealed partial class ").Append(notification.ClassName).Append(" : ").Append(Ns).AppendLine("Notification");
 			sb.Append(indent).AppendLine("{");
 			var inner = indent + "\t";
 
@@ -593,26 +673,27 @@ namespace Kemavo.Contracts.Generators
 			sb.Append(inner).Append("\tcollapsed: ").Append(LiteralOrNull(string.IsNullOrWhiteSpace(notification.Collapsed) ? null : notification.Collapsed)).AppendLine(",");
 			sb.Append(inner).Append("\ticon: ").Append(LiteralOrNull(notification.Icon)).AppendLine(",");
 			sb.Append(inner).Append("\tdescription: ").Append(LiteralOrNull(notification.Description)).AppendLine(",");
+			sb.Append(inner).Append("\tlifetime: ").Append(LiteralOrNull(string.IsNullOrWhiteSpace(notification.Lifetime) ? null : notification.Lifetime)).AppendLine(",");
 			sb.Append(inner).Append("\tchannels: ").Append(Channels(notification.Channels)).AppendLine(",");
 			sb.Append(inner).Append("\tconfigurable: ").Append(Channels(notification.Configurable)).AppendLine(",");
 			sb.Append(inner).Append("\tlocked: ").Append(Channels(notification.Locked)).AppendLine(",");
 			sb.Append(inner).Append("\torder: ").Append(notification.Order.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
 			sb.Append(inner).Append("\tdeclaration: ").Append(Literal(notification.Display + " (" + assembly.Name + ")")).AppendLine(");");
 			sb.AppendLine();
-			sb.Append(inner).Append("/// <summary>The notification <c>").Append(Xml(key)).AppendLine("</c>.</summary>");
-			sb.Append(inner).Append("public static ").Append(Ns).AppendLine("NotificationType Type => __KemavoNotificationType;");
+			sb.Append(inner).Append("/// <summary>The definition of <c>").Append(Xml(key)).AppendLine("</c>.</summary>");
+			sb.Append(inner).Append("public static ").Append(Ns).AppendLine("NotificationType Definition => __KemavoNotificationType;");
 			sb.AppendLine();
-			sb.Append(inner).Append("/// <summary>A message of <c>").Append(Xml(key)).Append("</c>: ").Append(Xml(notification.Template)).AppendLine("</summary>");
+			sb.Append(inner).Append("/// <summary>A notification <c>").Append(Xml(key)).Append("</c>: ").Append(Xml(notification.Template)).AppendLine("</summary>");
 			foreach (var name in names)
 				sb.Append(inner).Append("/// <param name=\"").Append(name).Append("\">The value of <c>{").Append(name).AppendLine("}</c>: plain text, never HTML, at most 256 characters.</param>");
-			sb.Append(inner).Append("public static ").Append(Ns).Append("NotificationMessage Create(");
+			sb.Append(inner).Append("public ").Append(notification.ClassName).Append('(');
 			sb.Append(string.Join(", ", names.Select(n => "string " + Parameter(n))));
 			sb.AppendLine(")");
-			sb.Append(inner).Append("\t=> new ").Append(Ns).Append("NotificationMessage(").Append(Literal(key)).Append(", new global::System.Collections.Generic.Dictionary<string, string>(")
+			sb.Append(inner).Append("\t: base(__KemavoNotificationType, new global::System.Collections.Generic.Dictionary<string, string>(")
 				.Append(names.Count.ToString(CultureInfo.InvariantCulture)).Append(", global::System.StringComparer.Ordinal)");
 			if (names.Count == 0)
 			{
-				sb.AppendLine(");");
+				sb.AppendLine(")");
 			}
 			else
 			{
@@ -620,9 +701,11 @@ namespace Kemavo.Contracts.Generators
 				sb.Append(inner).AppendLine("\t{");
 				foreach (var name in names)
 					sb.Append(inner).Append("\t\t[").Append(Literal(name)).Append("] = ").Append(Parameter(name)).AppendLine(",");
-				sb.Append(inner).AppendLine("\t});");
+				sb.Append(inner).AppendLine("\t})");
 			}
 
+			sb.Append(inner).AppendLine("{");
+			sb.Append(inner).AppendLine("}");
 			sb.Append(indent).AppendLine("}");
 		}
 
@@ -664,7 +747,7 @@ namespace Kemavo.Contracts.Generators
 			return sb.ToString();
 		}
 
-		private static string WriteRegistration(AssemblyModel assembly)
+		private static string WriteRegistration(AssemblyModel assembly, bool hasCatalog, List<string> audiences)
 		{
 			const string Di = "global::Microsoft.Extensions.DependencyInjection.";
 			var sb = new StringBuilder();
@@ -679,11 +762,14 @@ namespace Kemavo.Contracts.Generators
 			sb.AppendLine("\t{");
 			sb.AppendLine("\t\t/// <summary>");
 			sb.AppendLine("\t\t/// Registers this assembly's notification catalog as one <see cref=\"global::Kemavo.Contracts.Notifications.INotificationCatalog\"/>");
-			sb.AppendLine("\t\t/// among many. Safe to call more than once.");
+			sb.AppendLine("\t\t/// among many, and its notification audiences (scoped). Safe to call more than once.");
 			sb.AppendLine("\t\t/// </summary>");
 			sb.Append("\t\tpublic static ").Append(Di).Append("IServiceCollection AddNotifications(this ").Append(Di).AppendLine("IServiceCollection services)");
 			sb.AppendLine("\t\t{");
-			sb.Append("\t\t\t").Append(Di).Append("Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, new ").Append(Di).Append("ServiceDescriptor(typeof(").Append(Ns).Append("INotificationCatalog), global::Kemavo.Contracts.Notifications.Generated.NotificationCatalog_").Append(assembly.SafeName).AppendLine(".Instance));");
+			if (hasCatalog)
+				sb.Append("\t\t\t").Append(Di).Append("Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, new ").Append(Di).Append("ServiceDescriptor(typeof(").Append(Ns).Append("INotificationCatalog), global::Kemavo.Contracts.Notifications.Generated.NotificationCatalog_").Append(assembly.SafeName).AppendLine(".Instance));");
+			foreach (var audience in audiences)
+				sb.Append("\t\t\t").Append(Di).Append("Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<").Append(audience).AppendLine(">(services);");
 			sb.AppendLine("\t\t\treturn services;");
 			sb.AppendLine("\t\t}");
 			sb.AppendLine("\t}");

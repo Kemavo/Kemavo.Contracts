@@ -18,7 +18,7 @@ namespace Kemavo.Contracts.Notifications;
 /// </list>
 /// <para>To refresh a page or a SignalR client, <see cref="INotificationFeed"/> is the simpler way.</para>
 /// </remarks>
-/// <param name="NotificationId">The user's copy of the notification (<see cref="Notification.Id"/>).</param>
+/// <param name="NotificationId">The user's copy of the notification (<see cref="InboxItem.Id"/>).</param>
 /// <param name="UserId">The user who received it.</param>
 /// <param name="Type">The key of its type, for example <c>observation.important.opened</c>.</param>
 /// <param name="OccurredAt">When it happened.</param>

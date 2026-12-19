@@ -13,14 +13,15 @@ namespace Kemavo.Contracts.Notifications;
 /// <para>Only notifications the <see cref="NotificationChannels.Inbox"/> channel was on for are
 /// listed. Every user has their own copy, so seen and read state are per user.</para>
 /// <para>The caller passes the user whose inbox it is, normally the signed-in user; this contract
-/// does no authorization of its own. Ids that are not that user's are ignored. The notifications
-/// plugin may delete old notifications (a retention period of its own).</para>
+/// does no authorization of its own. Ids that are not that user's are ignored. Expired and
+/// withdrawn notifications are not listed; the notifications plugin may also delete old ones (a
+/// retention period of its own). Collapsing several notifications into one item is its choice too.</para>
 /// </remarks>
 public interface INotificationInbox
 {
 	/// <summary>
-	/// A page of the user's notifications, newest first (by <see cref="Notification.OccurredAt"/>,
-	/// then by id). Pass the <see cref="Notification.Id"/> of the last item of a page as
+	/// A page of the user's notifications, newest first (by <see cref="InboxItem.OccurredAt"/>,
+	/// then by id). Pass the <see cref="InboxItem.Id"/> of the last item of a page as
 	/// <paramref name="before"/> for the next one. An empty page is the end; so is an id that is not
 	/// in the list (any more).
 	/// </summary>
@@ -28,7 +29,7 @@ public interface INotificationInbox
 	/// <param name="before">The id of the last item of the previous page; null for the first page.</param>
 	/// <param name="take">The size of a page, 1-100.</param>
 	/// <param name="cancellationToken">Cancels the query.</param>
-	ValueTask<IReadOnlyList<Notification>> ListAsync(Guid userId, Guid? before, int take, CancellationToken cancellationToken = default);
+	ValueTask<IReadOnlyList<InboxItem>> ListAsync(Guid userId, Guid? before, int take, CancellationToken cancellationToken = default);
 
 	/// <summary>How many of the user's notifications are unseen: the number on the bell.</summary>
 	/// <param name="userId">Whose inbox.</param>

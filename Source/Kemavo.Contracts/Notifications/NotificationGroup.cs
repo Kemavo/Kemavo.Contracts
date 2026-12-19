@@ -20,7 +20,8 @@ public sealed class NotificationGroup
 	/// <param name="channels">On by default; null inherits from <paramref name="parent"/>.</param>
 	/// <param name="configurable">The channels the user may change; null inherits from <paramref name="parent"/>.</param>
 	/// <param name="locked">Channels taken out of the configurable ones here and below.</param>
-	/// <param name="order">Position among the groups with the same parent.</param>
+	/// <param name="lifetime">How long its notifications stay, for example <c>"7d"</c>; null inherits from <paramref name="parent"/>.</param>
+	/// <param name="order">Position among the groups with the same parent in the settings.</param>
 	/// <param name="declaration">Where it is declared, for error messages, for example <c>"Plugin.ObservationNotifications (Plugin)"</c>.</param>
 	/// <exception cref="ArgumentException">A name or text is not valid or too long (<see cref="NotificationLimits"/>).</exception>
 	public NotificationGroup(
@@ -31,6 +32,7 @@ public sealed class NotificationGroup
 		NotificationChannels? channels = null,
 		NotificationChannels? configurable = null,
 		NotificationChannels locked = NotificationChannels.None,
+		string? lifetime = null,
 		int order = 0,
 		string? declaration = null)
 	{
@@ -40,6 +42,7 @@ public sealed class NotificationGroup
 		Parent = parent;
 		Key = NotificationKey.Join(parent?.Key, name);
 		Order = order;
+		Lifetime = NotificationLifetime.Parse(lifetime, nameof(lifetime)) ?? parent?.Lifetime;
 		Declaration = string.IsNullOrWhiteSpace(declaration) ? Key : declaration;
 		(Channels, Configurable) = NotificationRules.Inherit(
 			parent?.Channels ?? NotificationRules.DefaultChannels,
@@ -64,6 +67,9 @@ public sealed class NotificationGroup
 
 	/// <summary>Position among the groups with the same parent, ascending.</summary>
 	public int Order { get; }
+
+	/// <summary>How long the notifications beneath stay unless they set their own, after inheritance; null for no limit.</summary>
+	public TimeSpan? Lifetime { get; }
 
 	/// <summary>The channels on by default beneath this group, after inheritance.</summary>
 	public NotificationChannels Channels { get; }

@@ -17,7 +17,7 @@ namespace Kemavo.Contracts.Notifications;
 ///     public static partial class Important
 ///     {
 ///         [Notification("opened", "Observation opened", Template = "Observation &lt;b&gt;{name}&lt;/b&gt; was {state}", Link = "observations/{slug}")]
-///         public static partial class Opened;   // key: observation.important.opened
+///         public sealed partial class Opened;   // key: observation.important.opened
 ///     }
 /// }
 /// </code>
@@ -62,6 +62,13 @@ public sealed class NotificationGroupAttribute(string name, string title) : Attr
 
 	/// <summary>The channels the user may change beneath. Not set: inherited; at the top, <see cref="NotificationChannels.Inbox"/>.</summary>
 	public NotificationChannels Configurable { get; set; }
+
+	/// <summary>
+	/// How long the notifications beneath stay unless a lower level sets its own: a whole number and
+	/// <c>m</c>, <c>h</c> or <c>d</c>, for example <c>"7d"</c>. Not set: inherited; at the top, no limit
+	/// (the notifications plugin's retention).
+	/// </summary>
+	public string? Lifetime { get; set; }
 
 	/// <summary>Channels taken out of <see cref="Configurable"/> here and below, so they stay at their default.</summary>
 	public NotificationChannels Locked { get; set; }

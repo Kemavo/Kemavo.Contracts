@@ -14,6 +14,8 @@
     </PackageReference>
     <!-- Runs the generator in-process for the diagnostic tests. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <!-- Builds a provider to run an audience from the container. -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Source\Kemavo.Contracts\Kemavo.Contracts.csproj" />

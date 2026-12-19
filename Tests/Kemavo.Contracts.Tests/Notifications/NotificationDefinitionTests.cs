@@ -142,11 +142,11 @@ public sealed class NotificationDefinitionTests
 		=> new(Root, "liked", "Liked", template, link, collapsed: collapsed);
 
 	[Fact]
-	public void A_collapsed_template_may_use_the_template_placeholders_and_others()
+	public void A_collapsed_template_may_use_the_template_placeholders_count_and_others()
 	{
-		var liked = Liked("<b>{name}</b> and {others} others liked {observation}");
+		var liked = Liked("<b>{name}</b> and {others} others liked {observation} ({count})");
 
-		Assert.Equal("<b>{name}</b> and {others} others liked {observation}", liked.Collapsed);
+		Assert.Equal("<b>{name}</b> and {others} others liked {observation} ({count})", liked.Collapsed);
 		Assert.Equal(["name", "observation", "slug"], liked.Placeholders);
 		Assert.Null(Liked(null).Collapsed);
 		Assert.Null(Liked(" ").Collapsed);
@@ -160,10 +160,72 @@ public sealed class NotificationDefinitionTests
 		=> Assert.Throws<ArgumentException>(() => Liked(collapsed));
 
 	[Fact]
-	public void Others_is_reserved_in_the_template_and_the_link()
+	public void Count_and_others_are_reserved_in_the_template_and_the_link()
 	{
 		Assert.Throws<ArgumentException>(() => Liked(null, template: "{others} liked it"));
+		Assert.Throws<ArgumentException>(() => Liked(null, template: "{count} liked it"));
 		Assert.Throws<ArgumentException>(() => Liked(null, link: "observations/{others}"));
+		Assert.Throws<ArgumentException>(() => Liked(null, link: "observations/{count}"));
+	}
+
+	// ------------------------------------------------------------ lifetime
+
+	[Theory]
+	[InlineData("30m", 0, 30)]
+	[InlineData("12h", 12, 0)]
+	[InlineData("7d", 168, 0)]
+	[InlineData("365d", 8760, 0)]
+	[InlineData("1m", 0, 1)]
+	public void A_lifetime_is_a_number_and_a_unit(string lifetime, int hours, int minutes)
+		=> Assert.Equal(new TimeSpan(hours, minutes, 0), new NotificationType(Root, "a", "A", "A", "a", lifetime: lifetime).Lifetime);
+
+	[Theory]
+	[InlineData("7")]
+	[InlineData("d")]
+	[InlineData("0d")]
+	[InlineData("366d")]
+	[InlineData("1w")]
+	[InlineData("-1d")]
+	[InlineData("1.5d")]
+	[InlineData("7 d")]
+	public void Other_lifetimes_are_refused(string lifetime)
+		=> Assert.Throws<ArgumentException>(() => new NotificationType(Root, "a", "A", "A", "a", lifetime: lifetime));
+
+	[Fact]
+	public void A_lifetime_is_inherited_level_by_level()
+	{
+		var grandparent = new NotificationGroup(null, "g", "G", lifetime: "30d");
+		var parent = new NotificationGroup(grandparent, "p", "P");
+		var shorter = new NotificationGroup(parent, "s", "S", lifetime: "1d");
+
+		Assert.Equal(TimeSpan.FromDays(30), new NotificationType(parent, "a", "A", "A", "a").Lifetime);
+		Assert.Equal(TimeSpan.FromHours(2), new NotificationType(parent, "b", "B", "B", "b", lifetime: "2h").Lifetime);
+		Assert.Equal(TimeSpan.FromDays(1), new NotificationType(shorter, "c", "C", "C", "c").Lifetime);
+		Assert.Null(new NotificationType(Root, "d", "D", "D", "d").Lifetime);
+	}
+
+	// ------------------------------------------------------------ rendering the link
+
+	[Fact]
+	public void The_link_is_rendered_with_url_encoded_values_and_literal_braces()
+	{
+		var type = new NotificationType(Root, "a", "A", "{name}", "posts/{slug}?q={{x}}&by={name}");
+
+		Assert.Equal("posts/a%20b%2Fc?q={x}&by=%3Cb%3E", type.RenderLink(new Dictionary<string, string> { ["slug"] = "a b/c", ["name"] = "<b>" }));
+		Assert.Throws<ArgumentException>(() => type.RenderLink(new Dictionary<string, string> { ["name"] = "x" }));
+	}
+
+	// ------------------------------------------------------------ the Notification base
+
+	private sealed class HandWritten(IReadOnlyDictionary<string, string> values)
+		: Notification(new NotificationType(Root, "hand", "Hand", "{name} did it", "items/{slug}"), values);
+
+	[Fact]
+	public void A_notification_needs_exactly_the_placeholders_of_its_type()
+	{
+		Assert.Equal("items/x", new HandWritten(new Dictionary<string, string> { ["name"] = "Anna", ["slug"] = "x" }).Link);
+		Assert.Throws<ArgumentException>(() => new HandWritten(new Dictionary<string, string> { ["name"] = "Anna" }));
+		Assert.Throws<ArgumentException>(() => new HandWritten(new Dictionary<string, string> { ["name"] = "Anna", ["slug"] = "x", ["extra"] = "y" }));
 	}
 
 	[Fact]

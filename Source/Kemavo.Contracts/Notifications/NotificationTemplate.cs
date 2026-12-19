@@ -46,6 +46,37 @@ internal static class NotificationTemplate
 		}
 	}
 
+	/// <summary>
+	/// Fills the placeholders of a valid <paramref name="link"/> with the URL-encoded values
+	/// (<see cref="Uri.EscapeDataString(string)"/>) and turns <c>{{</c> and <c>}}</c> into braces.
+	/// </summary>
+	/// <exception cref="KeyNotFoundException">A placeholder has no value.</exception>
+	public static string RenderLink(string link, IReadOnlyDictionary<string, string> values)
+	{
+		var sb = new System.Text.StringBuilder(link.Length + 32);
+		for (var i = 0; i < link.Length; i++)
+		{
+			var c = link[i];
+			if ((c == '{' || c == '}') && i + 1 < link.Length && link[i + 1] == c)
+			{
+				sb.Append(c);
+				i++;
+			}
+			else if (c == '{')
+			{
+				var end = link.IndexOf('}', i + 1);
+				sb.Append(Uri.EscapeDataString(values[link.Substring(i + 1, end - i - 1)]));
+				i = end;
+			}
+			else
+			{
+				sb.Append(c);
+			}
+		}
+
+		return sb.ToString();
+	}
+
 	/// <summary>A C# identifier as the generator accepts it for a placeholder.</summary>
 	public static bool IsIdentifier(string name)
 	{
