@@ -40,8 +40,25 @@ public sealed class NotificationGeneratorTests
 		var important = result.Source("Plugin.ObservationNotifications.Important.g.cs");
 		Assert.Contains("sealed partial class Opened : global::Kemavo.Contracts.Notifications.Notification", important);
 		Assert.Contains("parent: global::Plugin.ObservationNotifications.Group", important);
-		Assert.Contains("lifetime: \"12h\"", important);
-		Assert.Contains("lifetime: \"30d\"", result.Source("Plugin.ObservationNotifications.g.cs"));
+		Assert.Contains("lifetime: \"12h\", inheritLifetime: false", important);
+		Assert.Contains("lifetime: \"30d\", inheritLifetime: false", result.Source("Plugin.ObservationNotifications.g.cs"));
+		Assert.DoesNotContain("lifetime", important.Substring(0, important.IndexOf("sealed partial class Opened", StringComparison.Ordinal)));   // the group "important" inherits
+	}
+
+	[Fact]
+	public void An_explicit_null_lifetime_is_told_from_an_omitted_one()
+	{
+		var result = Run(Group("""
+			[Notification("off", "Off", Lifetime = null, Template = "Off", Link = "off")] public sealed partial class Off;
+			[Notification("inherited", "Inherited", Template = "Inherited", Link = "inherited")] public sealed partial class Inherited;
+			"""));
+		var source = result.Source("Plugin.A.g.cs");
+		var inherited = source.Substring(source.IndexOf("class Inherited", StringComparison.Ordinal));
+
+		Assert.Empty(result.GeneratorDiagnostics);
+		Assert.Empty(result.CompilationErrors);
+		Assert.Contains("lifetime: null, inheritLifetime: false", source);
+		Assert.DoesNotContain("lifetime", inherited);
 	}
 
 	[Fact]

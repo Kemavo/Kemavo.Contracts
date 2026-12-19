@@ -114,6 +114,7 @@ namespace Kemavo.Contracts.Generators
 				NullableInt(named, "Configurable"),
 				NullableInt(named, "Locked") ?? 0,
 				String(named, "Lifetime"),
+				named.ContainsKey("Lifetime"),
 				NullableInt(named, "Order") ?? 0,
 				location,
 				problems.Count == 0,
@@ -156,6 +157,7 @@ namespace Kemavo.Contracts.Generators
 				String(named, "Icon"),
 				String(named, "Description"),
 				String(named, "Lifetime"),
+				named.ContainsKey("Lifetime"),
 				NullableInt(named, "Channels"),
 				NullableInt(named, "Configurable"),
 				NullableInt(named, "Locked") ?? 0,
@@ -630,7 +632,8 @@ namespace Kemavo.Contracts.Generators
 			sb.Append(indent).Append("\tchannels: ").Append(Channels(group.Channels)).AppendLine(",");
 			sb.Append(indent).Append("\tconfigurable: ").Append(Channels(group.Configurable)).AppendLine(",");
 			sb.Append(indent).Append("\tlocked: ").Append(Channels(group.Locked)).AppendLine(",");
-			sb.Append(indent).Append("\tlifetime: ").Append(LiteralOrNull(string.IsNullOrWhiteSpace(group.Lifetime) ? null : group.Lifetime)).AppendLine(",");
+			if (group.LifetimeSet)
+				sb.Append(indent).Append("\tlifetime: ").Append(LiteralOrNull(string.IsNullOrWhiteSpace(group.Lifetime) ? null : group.Lifetime)).AppendLine(", inheritLifetime: false,");
 			sb.Append(indent).Append("\torder: ").Append(group.Order.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
 			sb.Append(indent).Append("\tdeclaration: ").Append(Literal(group.Display + " (" + assembly.Name + ")")).AppendLine(");");
 			sb.AppendLine();
@@ -673,7 +676,8 @@ namespace Kemavo.Contracts.Generators
 			sb.Append(inner).Append("\tcollapsed: ").Append(LiteralOrNull(string.IsNullOrWhiteSpace(notification.Collapsed) ? null : notification.Collapsed)).AppendLine(",");
 			sb.Append(inner).Append("\ticon: ").Append(LiteralOrNull(notification.Icon)).AppendLine(",");
 			sb.Append(inner).Append("\tdescription: ").Append(LiteralOrNull(notification.Description)).AppendLine(",");
-			sb.Append(inner).Append("\tlifetime: ").Append(LiteralOrNull(string.IsNullOrWhiteSpace(notification.Lifetime) ? null : notification.Lifetime)).AppendLine(",");
+			if (notification.LifetimeSet)
+				sb.Append(inner).Append("\tlifetime: ").Append(LiteralOrNull(string.IsNullOrWhiteSpace(notification.Lifetime) ? null : notification.Lifetime)).AppendLine(", inheritLifetime: false,");
 			sb.Append(inner).Append("\tchannels: ").Append(Channels(notification.Channels)).AppendLine(",");
 			sb.Append(inner).Append("\tconfigurable: ").Append(Channels(notification.Configurable)).AppendLine(",");
 			sb.Append(inner).Append("\tlocked: ").Append(Channels(notification.Locked)).AppendLine(",");

@@ -204,6 +204,19 @@ public sealed class NotificationDefinitionTests
 		Assert.Null(new NotificationType(Root, "d", "D", "D", "d").Lifetime);
 	}
 
+	[Fact]
+	public void An_explicit_null_lifetime_turns_off_the_inherited_one()
+	{
+		var group = new NotificationGroup(null, "g", "G", lifetime: "30d");
+		var off = new NotificationGroup(group, "off", "Off", lifetime: null, inheritLifetime: false);
+
+		Assert.Null(new NotificationType(group, "a", "A", "A", "a", lifetime: null, inheritLifetime: false).Lifetime);
+		Assert.Equal(TimeSpan.FromDays(30), new NotificationType(group, "b", "B", "B", "b", lifetime: null).Lifetime);
+		Assert.Null(off.Lifetime);
+		Assert.Null(new NotificationType(off, "c", "C", "C", "c").Lifetime);
+		Assert.Equal(TimeSpan.FromDays(1), new NotificationType(off, "d", "D", "D", "d", lifetime: "1d", inheritLifetime: false).Lifetime);
+	}
+
 	// ------------------------------------------------------------ rendering the link
 
 	[Fact]

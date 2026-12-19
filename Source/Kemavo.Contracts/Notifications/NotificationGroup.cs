@@ -20,7 +20,8 @@ public sealed class NotificationGroup
 	/// <param name="channels">On by default; null inherits from <paramref name="parent"/>.</param>
 	/// <param name="configurable">The channels the user may change; null inherits from <paramref name="parent"/>.</param>
 	/// <param name="locked">Channels taken out of the configurable ones here and below.</param>
-	/// <param name="lifetime">How long its notifications stay, for example <c>"7d"</c>; null inherits from <paramref name="parent"/>.</param>
+	/// <param name="lifetime">How long its notifications stay, for example <c>"7d"</c>; null for never (when <paramref name="inheritLifetime"/> is false).</param>
+	/// <param name="inheritLifetime">True: <paramref name="lifetime"/> was not given, take the parent's. False: use <paramref name="lifetime"/>, null included.</param>
 	/// <param name="order">Position among the groups with the same parent in the settings.</param>
 	/// <param name="declaration">Where it is declared, for error messages, for example <c>"Plugin.ObservationNotifications (Plugin)"</c>.</param>
 	/// <exception cref="ArgumentException">A name or text is not valid or too long (<see cref="NotificationLimits"/>).</exception>
@@ -33,6 +34,7 @@ public sealed class NotificationGroup
 		NotificationChannels? configurable = null,
 		NotificationChannels locked = NotificationChannels.None,
 		string? lifetime = null,
+		bool inheritLifetime = true,
 		int order = 0,
 		string? declaration = null)
 	{
@@ -42,7 +44,7 @@ public sealed class NotificationGroup
 		Parent = parent;
 		Key = NotificationKey.Join(parent?.Key, name);
 		Order = order;
-		Lifetime = NotificationLifetime.Parse(lifetime, nameof(lifetime)) ?? parent?.Lifetime;
+		Lifetime = inheritLifetime && lifetime is null ? parent?.Lifetime : NotificationLifetime.Parse(lifetime, nameof(lifetime));
 		Declaration = string.IsNullOrWhiteSpace(declaration) ? Key : declaration;
 		(Channels, Configurable) = NotificationRules.Inherit(
 			parent?.Channels ?? NotificationRules.DefaultChannels,
@@ -68,7 +70,7 @@ public sealed class NotificationGroup
 	/// <summary>Position among the groups with the same parent, ascending.</summary>
 	public int Order { get; }
 
-	/// <summary>How long the notifications beneath stay unless they set their own, after inheritance; null for no limit.</summary>
+	/// <summary>How long the notifications beneath stay unless they set their own, after inheritance; null for never.</summary>
 	public TimeSpan? Lifetime { get; }
 
 	/// <summary>The channels on by default beneath this group, after inheritance.</summary>

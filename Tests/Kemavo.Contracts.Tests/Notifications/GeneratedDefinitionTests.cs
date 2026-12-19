@@ -59,12 +59,19 @@ public sealed class GeneratedDefinitionTests
 	}
 
 	[Fact]
-	public void Lifetimes_are_inherited_level_by_level_and_may_be_overridden()
+	public void Lifetimes_are_inherited_overridden_or_turned_off()
 	{
+		// inherited: not written, the group's 30 days (two levels down too)
 		Assert.Equal(TimeSpan.FromDays(30), ObservationNotifications.Commented.Definition.Lifetime);
+		Assert.Equal(TimeSpan.FromDays(30), ObservationNotifications.Digest.Weekly.Definition.Lifetime);
+		// overridden
 		Assert.Equal(TimeSpan.FromDays(7), ObservationNotifications.Liked.Definition.Lifetime);
 		Assert.Equal(TimeSpan.FromHours(12), ObservationNotifications.Important.Opened.Definition.Lifetime);
-		Assert.Equal(TimeSpan.FromDays(30), ObservationNotifications.Digest.Weekly.Definition.Lifetime);
+		// Lifetime = null written out: never, on a notification and on a group (for everything beneath)
+		Assert.Null(ObservationNotifications.Pinned.Definition.Lifetime);
+		Assert.Null(ObservationNotifications.Archive.Group.Lifetime);
+		Assert.Null(ObservationNotifications.Archive.Archived.Definition.Lifetime);
+		// nothing anywhere: never
 		Assert.Null(SamplePlugin.Notifications.Ready.Definition.Lifetime);
 	}
 
@@ -101,6 +108,25 @@ public sealed class GeneratedDefinitionTests
 		Assert.Equal("https://cdn.example.com/u/anna.png", message.Image.Value);
 		Assert.Equal("1 reaction", message.Extra);
 		Assert.Equal(liked.OccurredAt, message.OccurredAt);
+	}
+
+	[Fact]
+	public void The_activity_id_and_the_expiry_travel_in_the_message()
+	{
+		var likeId = Guid.NewGuid();
+		var receivedAt = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
+		var endOfSale = new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc);
+
+		var byDuration = new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { ActivityId = likeId, Expires = TimeSpan.FromDays(3) };
+		var byDate = new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { Expires = endOfSale };
+		var none = new ObservationNotifications.Liked("Anna", "Gas", "gas-1");
+
+		Assert.Equal(likeId, byDuration.ToMessage(receivedAt).ActivityId);
+		Assert.Equal(receivedAt.AddDays(3), byDuration.ToMessage(receivedAt).ExpiresAt);
+		Assert.Equal(endOfSale, byDate.ToMessage(receivedAt).ExpiresAt);
+		Assert.Null(none.ToMessage(receivedAt).ExpiresAt);       // the definition's lifetime applies
+		Assert.Null(none.ActivityId);
+		Assert.Null(new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { Expires = default(NotificationExpiry) }.Expires);   // an empty expiry is none
 	}
 
 	[Fact]
@@ -158,9 +184,9 @@ public sealed class GeneratedDefinitionTests
 		var catalog = Catalog();
 
 		// Top-level groups in declaration order: Sample/SampleAudiences.cs comes before Sample/SampleNotifications.cs.
-		Assert.Equal(["subscription", "observation", "observation.digest", "observation.important", "security", "sample"], catalog.Groups.Select(g => g.Key));
+		Assert.Equal(["subscription", "observation", "observation.digest", "observation.important", "observation.archive", "security", "sample"], catalog.Groups.Select(g => g.Key));
 		Assert.Equal(
-			["subscription.ending", "observation.commented", "observation.liked", "observation.digest.weekly", "observation.important.deleted", "observation.important.closed", "observation.important.opened", "security.sign-in", "sample.ready"],
+			["subscription.ending", "observation.commented", "observation.liked", "observation.pinned", "observation.digest.weekly", "observation.important.deleted", "observation.important.closed", "observation.important.opened", "observation.archive.archived", "security.sign-in", "sample.ready"],
 			catalog.Types.Select(t => t.Key));
 	}
 
@@ -180,16 +206,23 @@ public sealed class GeneratedDefinitionTests
 		INotifications notifications = recorder;
 		var author = Owner.User(Guid.NewGuid());
 		var coAuthor = Owner.User(Guid.NewGuid());
-		var liked = new ObservationNotifications.Liked("Anna", "Gas", "gas-1") { Image = "https://cdn.example.com/u/anna.png", Extra = "1 reaction" };
+		var likeId = Guid.NewGuid();
+		var liked = new ObservationNotifications.Liked("Anna", "Gas", "gas-1")
+		{
+			Image = "https://cdn.example.com/u/anna.png",
+			Extra = "1 reaction",
+			ActivityId = likeId,
+			Expires = TimeSpan.FromDays(3),
+			OccurredAt = DateTime.UtcNow,
+		};
 
 		await notifications.SendAsync(author, liked);
 		await notifications.SendAsync([author, coAuthor], liked);
 		await notifications.BroadcastAsync(new SamplePlugin.Notifications.Ready());
 		await notifications.BroadcastAsync<EndingSubscriptions>();
-		await notifications.WithdrawAsync(author, new ObservationNotifications.Liked("Anna", "Gas", "gas-1"));
-		await notifications.WithdrawAsync(liked);
+		await notifications.WithdrawAsync(likeId);
 
-		Assert.Equal(["send [author]", "send [author, coAuthor]", "broadcast sample.ready", "audience EndingSubscriptions", "withdraw author observation.liked observations/gas-1", "withdraw everyone observation.liked observations/gas-1"],
+		Assert.Equal(["send [author]", "send [author, coAuthor]", "broadcast sample.ready", "audience EndingSubscriptions", "withdraw " + likeId],
 			recorder.Calls.Select(c => c.Replace(author.ToString(), "author").Replace(coAuthor.ToString(), "coAuthor")));
 	}
 
@@ -238,11 +271,8 @@ public sealed class GeneratedDefinitionTests
 		public ValueTask BroadcastAsync<TAudience>(CancellationToken cancellationToken = default) where TAudience : NotificationAudience
 			=> Record($"audience {typeof(TAudience).Name}");
 
-		public ValueTask WithdrawAsync(Owner recipient, Notification notification, CancellationToken cancellationToken = default)
-			=> Record($"withdraw {recipient} {notification.Type.Key} {notification.Link}");
-
-		public ValueTask WithdrawAsync(Notification notification, CancellationToken cancellationToken = default)
-			=> Record($"withdraw everyone {notification.Type.Key} {notification.Link}");
+		public ValueTask WithdrawAsync(Guid activityId, CancellationToken cancellationToken = default)
+			=> Record($"withdraw {activityId}");
 
 		private ValueTask Record(string call)
 		{

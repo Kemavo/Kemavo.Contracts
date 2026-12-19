@@ -22,6 +22,18 @@ public static partial class ObservationNotifications
 		Link = "observations/{slug}")]
 	public sealed partial class Liked;
 
+	// Explicitly never expires, although the group's notifications last 30 days.
+	[Notification("pinned", "Observation pinned", Lifetime = null, Template = "<b>{name}</b> pinned {observation}", Link = "observations/{slug}")]
+	public sealed partial class Pinned;
+
+	// A nested group that turns the inherited lifetime off for everything beneath it.
+	[NotificationGroup("archive", "Archive", Order = 2, Lifetime = null)]
+	public static partial class Archive
+	{
+		[Notification("archived", "Observation archived", Template = "<b>{name}</b> was archived", Link = "observations/{slug}")]
+		public sealed partial class Archived;
+	}
+
 	// Parent: locks push for everything beneath it; its notifications last 12 hours.
 	[NotificationGroup("important", "Important events", Order = 1, Locked = NotificationChannels.Push, Lifetime = "12h")]
 	public static partial class Important

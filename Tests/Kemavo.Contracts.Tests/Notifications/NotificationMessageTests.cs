@@ -35,7 +35,14 @@ public sealed class NotificationMessageTests
 	[Fact]
 	public void It_serializes_with_a_source_generated_context()
 	{
-		var message = Message("<script>") with { Image = "https://cdn.example.com/a.png", Extra = "1 reaction", OccurredAt = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc) };
+		var message = Message("<script>") with
+		{
+			Image = "https://cdn.example.com/a.png",
+			Extra = "1 reaction",
+			ActivityId = Guid.NewGuid(),
+			ExpiresAt = new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc),
+			OccurredAt = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc),
+		};
 
 		var json = JsonSerializer.Serialize(message, MessageJson.Default.NotificationMessage);
 		var back = JsonSerializer.Deserialize(json, MessageJson.Default.NotificationMessage)!;
@@ -45,6 +52,8 @@ public sealed class NotificationMessageTests
 		Assert.Equal(message.Image, back.Image);
 		Assert.Equal(message.Extra, back.Extra);
 		Assert.Equal(message.OccurredAt, back.OccurredAt);
+		Assert.Equal(message.ActivityId, back.ActivityId);
+		Assert.Equal(message.ExpiresAt, back.ExpiresAt);
 	}
 }
 

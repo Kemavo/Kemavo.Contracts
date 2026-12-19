@@ -7,9 +7,11 @@ namespace Kemavo.Contracts.Notifications;
 /// <see cref="NotificationAttribute"/> derives from it through the source generator, which adds a
 /// constructor with one <see cref="string"/> parameter per placeholder of the template and the link:
 /// <code>
-/// var liked = new ObservationNotifications.Liked(name: "Anna", slug: "gas-1") { Image = anna.AvatarUrl, Extra = "1 reaction" };
-/// await notifications.SendAsync(author, liked);
+/// await notifications.SendAsync(author, new ObservationNotifications.Liked(name: "Anna", observation: "Gas", slug: "gas-1"));
 /// </code>
+/// Everything optional is an init property: <see cref="Image"/>, <see cref="Extra"/>,
+/// <see cref="ActivityId"/>, <see cref="Expires"/> and <see cref="OccurredAt"/>. The methods of
+/// <see cref="INotifications"/> take only whom to and what.
 /// </summary>
 /// <remarks>
 /// <para><b>Values are plain text, never HTML.</b> The template is trusted HTML; the code that displays
@@ -58,7 +60,7 @@ public abstract class Notification
 
 	/// <summary>
 	/// The type's link with the values URL-encoded in, relative to where the site is mounted, for
-	/// example <c>posts/gas-1</c>. Collapsing and <see cref="INotifications.WithdrawAsync(Notification, CancellationToken)"/> match on it.
+	/// example <c>posts/gas-1</c>. Collapsing matches on it.
 	/// </summary>
 	public string Link { get; }
 
@@ -81,12 +83,54 @@ public abstract class Notification
 		}
 	}
 
-	/// <summary>When it happened, in UTC; null for now (the notifications plugin sets it).</summary>
+	/// <summary>
+	/// The id of what caused it (the like, the comment, the observation); null for none. The
+	/// notifications plugin uses it twice:
+	/// <list type="bullet">
+	/// <item><b>Once per recipient.</b> A user who already has a notification with this id does not get
+	/// another, so sending again (a retried event handler) is harmless.</item>
+	/// <item><b>Withdrawal.</b> <see cref="INotifications.WithdrawAsync"/> with this id removes every
+	/// notification sent with it, from every recipient: when Anna unlikes, withdraw the like's id. A
+	/// notification sent without an id cannot be withdrawn.</item>
+	/// </list>
+	/// Use the id the cause already has (a like's id, a comment's id). Ids are random GUIDs (122 random
+	/// bits), so two causes never share one by accident.
+	/// </summary>
+	public Guid? ActivityId { get; init; }
+
+	/// <summary>
+	/// When this notification runs out, after a duration or at a date:
+	/// <c>Expires = TimeSpan.FromDays(3)</c> or <c>Expires = sale.EndsAt</c>. Null: the definition's
+	/// <see cref="NotificationType.Lifetime"/> applies, and with none it never runs out. When it runs out
+	/// the notifications plugin hides or deletes it and clears it from the user's devices.
+	/// </summary>
+	public NotificationExpiry? Expires
+	{
+		get;
+		init => field = value is { Duration: null, Date: null } ? null : value;
+	}
+
+	/// <summary>
+	/// When it happened, in UTC; null for when the notifications plugin receives it. Set it when the
+	/// notification is sent later than the thing happened (an event handled from a queue, an import), so
+	/// the bell shows and orders it by the real time.
+	/// </summary>
 	public DateTime? OccurredAt { get; init; }
 
-	/// <summary>The serializable form: the type's key, the values, the image, the extra line and the time.</summary>
-	public NotificationMessage ToMessage()
-		=> new(Type.Key, Values) { Image = Image, Extra = Extra, OccurredAt = OccurredAt };
+	/// <summary>
+	/// The serializable form: the type's key, the values and the optional parts, with <see cref="Expires"/>
+	/// turned into an absolute date.
+	/// </summary>
+	/// <param name="receivedAt">When the notifications plugin received it, UTC; a duration in <see cref="Expires"/> counts from it. Null: now.</param>
+	public NotificationMessage ToMessage(DateTime? receivedAt = null)
+		=> new(Type.Key, Values)
+		{
+			Image = Image,
+			Extra = Extra,
+			ActivityId = ActivityId,
+			ExpiresAt = Expires?.ResolveAt(receivedAt ?? DateTime.UtcNow),
+			OccurredAt = OccurredAt,
+		};
 
 	/// <summary>The type's key and the link.</summary>
 	public override string ToString() => $"{Type.Key} {Link}";

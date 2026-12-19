@@ -35,7 +35,7 @@ namespace Kemavo.Contracts.Notifications;
 /// </param>
 /// <param name="FirstAt">When the first notification of this item happened, UTC; equal to <see cref="OccurredAt"/> unless collapsed.</param>
 /// <param name="OccurredAt">When the latest notification of this item happened, UTC. The bell lists by it, newest first.</param>
-/// <param name="ExpiresAt">When it runs out (<see cref="NotificationType.Lifetime"/>), UTC; null for never. Expired items are not listed.</param>
+/// <param name="ExpiresAt">When it runs out, UTC (the send's <see cref="Notification.Expires"/>, else the type's <see cref="NotificationType.Lifetime"/>); null for never. Expired items are not listed.</param>
 /// <param name="SeenAt">When this user opened the list it was in (the badge cleared), UTC; null while unseen.</param>
 /// <param name="ReadAt">When this user clicked it, UTC; null while unread.</param>
 public sealed record InboxItem(

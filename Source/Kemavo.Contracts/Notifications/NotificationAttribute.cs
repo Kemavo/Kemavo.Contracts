@@ -80,8 +80,10 @@ public sealed class NotificationAttribute(string name, string title) : Attribute
 
 	/// <summary>
 	/// How long the notification stays: a whole number and <c>m</c>, <c>h</c> or <c>d</c>, from 1 minute
-	/// to 365 days, for example <c>"12h"</c> or <c>"7d"</c>. Not set: the group's. When it runs out the
-	/// notifications plugin hides or deletes it and removes it from the user's devices.
+	/// to 365 days, for example <c>"12h"</c> or <c>"7d"</c>. Not written: the group's.
+	/// <c>Lifetime = null</c> written out: never, even when the group has a lifetime. A send's
+	/// <see cref="Notification.Expires"/> overrides it. When it runs out the notifications plugin hides
+	/// or deletes it and clears it from the user's devices.
 	/// </summary>
 	public string? Lifetime { get; set; }
 

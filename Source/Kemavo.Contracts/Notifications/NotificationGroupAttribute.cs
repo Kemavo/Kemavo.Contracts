@@ -65,8 +65,8 @@ public sealed class NotificationGroupAttribute(string name, string title) : Attr
 
 	/// <summary>
 	/// How long the notifications beneath stay unless a lower level sets its own: a whole number and
-	/// <c>m</c>, <c>h</c> or <c>d</c>, for example <c>"7d"</c>. Not set: inherited; at the top, no limit
-	/// (the notifications plugin's retention).
+	/// <c>m</c>, <c>h</c> or <c>d</c>, for example <c>"7d"</c>. Not written: inherited; at the top,
+	/// never. <c>Lifetime = null</c> written out: never, here and below, even when a parent has one.
 	/// </summary>
 	public string? Lifetime { get; set; }
 

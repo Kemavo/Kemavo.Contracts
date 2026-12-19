@@ -78,6 +78,12 @@ public sealed record NotificationMessage
 		}
 	}
 
-	/// <summary>When it happened, in UTC; null for now (the notifications plugin sets it).</summary>
+	/// <summary>The id of what caused it; null for none. See <see cref="Notification.ActivityId"/>.</summary>
+	public Guid? ActivityId { get; init; }
+
+	/// <summary>When it runs out, UTC (<see cref="Notification.Expires"/> made absolute); null: the definition's lifetime applies.</summary>
+	public DateTime? ExpiresAt { get; init; }
+
+	/// <summary>When it happened, in UTC; null for when it was received.</summary>
 	public DateTime? OccurredAt { get; init; }
 }

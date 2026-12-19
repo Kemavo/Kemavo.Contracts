@@ -8,20 +8,22 @@ namespace Kemavo.Contracts.Notifications;
 /// plugin does the rest. The notifications plugin implements it; every other plugin injects it.
 /// </summary>
 /// <remarks>
+/// <para>The methods take only whom to and what; everything optional is an init property of the
+/// notification (<see cref="Notification.Image"/>, <see cref="Notification.Extra"/>,
+/// <see cref="Notification.ActivityId"/>, <see cref="Notification.Expires"/>,
+/// <see cref="Notification.OccurredAt"/>).</para>
 /// <code>
-/// var liked = new ObservationNotifications.Liked(name: "Anna", slug: "gas-1");
-///
-/// await notifications.SendAsync(author, liked);                          // one recipient
-/// await notifications.SendAsync([author, coAuthor, project], liked);     // several
+/// await notifications.SendAsync(author, new ObservationNotifications.Liked(name: "Anna", observation: "Gas", slug: "gas-1") { ActivityId = like.Id });
+/// await notifications.SendAsync([author, coAuthor, project], liked);              // several
 /// await notifications.BroadcastAsync(new SystemNotifications.Maintenance(at: "02:00"));   // every user
-/// await notifications.BroadcastAsync&lt;EndingSubscriptions&gt;();            // an audience
-/// await notifications.WithdrawAsync(author, liked);                      // Anna unliked
+/// await notifications.BroadcastAsync&lt;EndingSubscriptions&gt;();                   // an audience
+/// await notifications.WithdrawAsync(like.Id);                                     // Anna unliked
 /// </code>
 /// <para><b>Everything after the send belongs to the notifications plugin:</b> expanding an
 /// organization or a project into its members, sending each user one copy even when they are
-/// reached twice, applying their settings, collapsing, the push and the message to their contact
-/// credential in their language, rate limits and costs, deduplication if any, storage, lifetime,
-/// seen and read state.</para>
+/// reached twice, skipping a user who already has the same <see cref="Notification.ActivityId"/>,
+/// applying their settings, collapsing, the push and the message to their contact credential in
+/// their language, rate limits and costs, storage, expiry, seen and read state.</para>
 /// <para><b>Everyone is a separate method.</b> <see cref="Owner"/> is a struct whose default is
 /// <see cref="Owner.Empty"/>; if an empty owner meant "everyone", one forgotten assignment would become
 /// a mass send. So an empty owner is an error, and only <see cref="BroadcastAsync(Notification, CancellationToken)"/>
@@ -52,32 +54,21 @@ public interface INotifications : INotificationSender
 		where TAudience : NotificationAudience;
 
 	/// <summary>
-	/// Withdraws <paramref name="notification"/> from <paramref name="recipient"/>: removes their
-	/// copies of the same type with the same rendered <see cref="Notification.Link"/> (the other values
-	/// do not matter), for example when Anna unlikes the post. Fire and forget: returns once accepted.
+	/// Withdraws every notification sent with <paramref name="activityId"/> as its
+	/// <see cref="Notification.ActivityId"/>, from every recipient: when Anna unlikes, withdraw the like's
+	/// id. Fire and forget: returns once accepted; an id nothing was sent with is not an error.
 	/// </summary>
 	/// <remarks>
 	/// <para>A collapsed item ("Anna and 3 others liked…") counts one fewer, or goes when it stood for
-	/// one. The notifications plugin also removes it from the user's devices: a silent push or the app's
+	/// one. The notifications plugin also clears it from the users' devices: a silent push or the app's
 	/// next sync makes the app delete the delivered notification (iOS
 	/// <c>removeDeliveredNotifications</c>, Android <c>NotificationManager.cancel</c>), and a push not yet
-	/// delivered can be stopped by the push service's expiry (APNs, FCM TTL).</para>
-	/// <para>Withdraw what no longer makes sense: the target is gone (a deleted comment), the act was
-	/// undone (an unlike). Do not withdraw security or billing notifications: they record what
-	/// happened.</para>
+	/// delivered is stopped by the push service's expiry (APNs, FCM TTL).</para>
+	/// <para>Withdraw what no longer makes sense: the cause is gone (a deleted comment) or undone (an
+	/// unlike). Do not withdraw security or billing notifications: they record what happened. A
+	/// notification sent without an activity id cannot be withdrawn.</para>
 	/// </remarks>
-	/// <param name="recipient">Whose copies: a user, or an organization or a project (its members).</param>
-	/// <param name="notification">The notification as it was sent, or one with the same link values.</param>
+	/// <param name="activityId">The id the notifications were sent with.</param>
 	/// <param name="cancellationToken">Cancels the request before it is accepted.</param>
-	/// <exception cref="ArgumentException">The recipient is <see cref="Owner.Empty"/>.</exception>
-	ValueTask WithdrawAsync(Owner recipient, Notification notification, CancellationToken cancellationToken = default);
-
-	/// <summary>
-	/// Withdraws <paramref name="notification"/> from every user who has it: all copies of the same type
-	/// with the same rendered link, for example when the post itself was deleted. As
-	/// <see cref="WithdrawAsync(Owner, Notification, CancellationToken)"/> otherwise.
-	/// </summary>
-	/// <param name="notification">The notification as it was sent, or one with the same link values.</param>
-	/// <param name="cancellationToken">Cancels the request before it is accepted.</param>
-	ValueTask WithdrawAsync(Notification notification, CancellationToken cancellationToken = default);
+	ValueTask WithdrawAsync(Guid activityId, CancellationToken cancellationToken = default);
 }

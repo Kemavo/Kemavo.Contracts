@@ -36,7 +36,8 @@ public sealed class NotificationType
 	/// </param>
 	/// <param name="icon">The badge name, for example <c>like</c>; null for none.</param>
 	/// <param name="description">An optional sentence for the settings, in English (a translation key).</param>
-	/// <param name="lifetime">How long it stays, for example <c>"7d"</c>; null inherits from <paramref name="group"/>.</param>
+	/// <param name="lifetime">How long it stays, for example <c>"7d"</c>; null for never (when <paramref name="inheritLifetime"/> is false).</param>
+	/// <param name="inheritLifetime">True: <paramref name="lifetime"/> was not given, take the group's. False: use <paramref name="lifetime"/>, null included.</param>
 	/// <param name="channels">On by default; null inherits from <paramref name="group"/>.</param>
 	/// <param name="configurable">The channels the user may change; null inherits from <paramref name="group"/>.</param>
 	/// <param name="locked">Channels taken out of the configurable ones.</param>
@@ -58,6 +59,7 @@ public sealed class NotificationType
 		string? icon = null,
 		string? description = null,
 		string? lifetime = null,
+		bool inheritLifetime = true,
 		NotificationChannels? channels = null,
 		NotificationChannels? configurable = null,
 		NotificationChannels locked = NotificationChannels.None,
@@ -73,7 +75,7 @@ public sealed class NotificationType
 			throw new ArgumentException($"The link '{link}' must be a relative path, for example 'observations/{{slug}}'.", nameof(link));
 		Icon = string.IsNullOrWhiteSpace(icon) ? null : NotificationKey.ValidateName(icon, nameof(icon), NotificationLimits.Icon);
 		Description = NotificationKey.ValidateOptionalText(description, NotificationLimits.Description, nameof(description));
-		Lifetime = NotificationLifetime.Parse(lifetime, nameof(lifetime)) ?? group.Lifetime;
+		Lifetime = inheritLifetime && lifetime is null ? group.Lifetime : NotificationLifetime.Parse(lifetime, nameof(lifetime));
 
 		var placeholders = new List<string>();
 		NotificationTemplate.Placeholders(template, placeholders, nameof(template));
@@ -142,8 +144,8 @@ public sealed class NotificationType
 
 	/// <summary>
 	/// How long a notification of this type stays: its own, else its group's (inherited level by
-	/// level); null for as long as the notifications plugin keeps notifications. When it runs out the
-	/// notifications plugin hides or deletes it, and removes it from the user's devices.
+	/// level); null for never. A send's <see cref="Notification.Expires"/> overrides it. When it runs
+	/// out the notifications plugin hides or deletes it, and clears it from the user's devices.
 	/// </summary>
 	public TimeSpan? Lifetime { get; }
 
