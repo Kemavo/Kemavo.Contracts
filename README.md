@@ -205,6 +205,7 @@ references only this package.
 | `[NotificationGroup]`, `[Notification]` and the bundled source generator | every plugin that sends | |
 | `INotificationCatalog` (generated, registered by `services.AddNotifications()`), `NotificationCatalog` | generated | the notifications plugin |
 | `INotifications` (`SendAsync`, `BroadcastAsync`) | the notifications plugin | every plugin that sends |
+| `INotificationAudience`, `NotificationAudiences` | the plugin that owns the data (subscriptions, wallets) | the notifications plugin |
 | `INotificationInbox` | the notifications plugin | the bell, dashboards, other plugins |
 | `INotificationFeed`, `NotificationCreatedEvent`, `NotificationsSeenEvent`, `NotificationsReadEvent` | the notifications plugin | Razor pages, SignalR, other plugins |
 
@@ -245,18 +246,23 @@ distinct placeholder of the template and the link. It also writes the assembly's
 | key | the names joined with dots; unique across all plugins | 128 |
 | title, description | English (translation keys) | 100, 300 |
 | template | English (translation key), may contain HTML, named placeholders `{name}`; `{{` `}}` are literal braces | 500 |
+| collapsed template | optional; as a template, with the template's placeholders and the reserved `{others}` | 500 |
 | link | required; a relative path with named placeholders, no scheme or host | 200 |
 | icon | the badge on the image, e.g. `comment`; same characters as a name | 32 |
-| a value in a send | plain text | 256 |
+| a value in a send | plain text; a longer one throws when the message is created | 256 |
 | the extra line of a send | plain text | 64 |
 
 The generator reports these as compile errors: a bad name (KN0001), a duplicate key (KN0002), a
 top-level group declared by two classes (KN0009), a notification outside a group (KN0003), a
 declaration it cannot complete (KN0004), a missing title, template or link (KN0005), a key over
 128 characters (KN0006), an unknown channel flag (KN0007), a text over its limit (KN0008), a bad
-placeholder (KN0010), a link that is not relative (KN0011) and a bad icon (KN0012). The constants
-are in `NotificationLimits`. Across plugins, `NotificationCatalog` fails at startup when a key is
-declared twice, naming both declarations.
+placeholder (KN0010), a link that is not relative (KN0011), a bad icon (KN0012), a collapsed
+template with a placeholder the template lacks (KN0013) and `{others}` in a template or link
+(KN0014). The constants are in `NotificationLimits`. Across plugins, `NotificationCatalog` fails at
+startup when a key is declared twice, naming both declarations.
+
+`Order` orders the settings (groups among their siblings, notifications within their group); the
+bell always lists notifications by time, newest first.
 
 ### Channels
 
@@ -306,6 +312,7 @@ var opened = ObservationNotifications.Important.Opened.Create(name: "Gas", state
 await notifications.SendAsync(opened, Owner.User(userId));                    // one recipient
 await notifications.SendAsync(opened, [me, colleague, Owner.Project(id)]);    // several; a user reached twice gets it once
 await notifications.BroadcastAsync(maintenance);                              // every user, by their settings
+await notifications.BroadcastAsync(offer, SubscriptionAudiences.Active);      // an audience: "subscriptions.active"
 
 // The display: an image (avatar or photo) with the type's icon as a badge, the text, the time and an extra line.
 await notifications.SendAsync(opened with { Image = anna.AvatarUrl, Extra = "1 reaction" }, me);
@@ -313,7 +320,13 @@ await notifications.SendAsync(opened with { Image = anna.AvatarUrl, Extra = "1 r
 
 A missing, extra or misnamed value does not compile. "Everyone" is only `BroadcastAsync`: an
 `Owner` is a struct whose default is `Owner.Empty`, so an empty recipient is an error, never a
-mass send.
+mass send. A broadcast (to everyone or to an audience) returns at once; the notifications plugin
+streams the users in the background, filters them by their settings in batches, and stores
+`Recipient = Owner.Empty` on their copies.
+
+A value over 256 characters throws when the message is created: shorten user content before
+sending. Shortening for a small view (a "…" in the bell, all of it on the full page) is the
+display's choice.
 
 **Values are plain text.** The template is trusted HTML (it comes from code and translations). The
 code that displays a notification translates the template, HTML-encodes every value and fills the
@@ -334,9 +347,68 @@ await inbox.MarkReadAsync(userId, [page[0].Id]);                              //
 await inbox.MarkAllReadAsync(userId);
 ```
 
-A `Notification` has `Type`, `Group`, `Icon`, `Template`, `Values`, `Link` (rendered),
-`Image`, `Extra`, `Recipient`, `OccurredAt`, `SeenAt` and `ReadAt`. The text is not rendered:
-display it by the rule above.
+A `Notification` has `Type`, `Group`, `Icon`, `Template`, `Collapsed`, `Others`, `Values`,
+`Link` (rendered), `Image`, `Extra`, `Recipient`, `OccurredAt`, `SeenAt` and `ReadAt`. The text is
+not rendered: display it by the rule above, with `Collapsed` and `{others}` = `Others` when
+`Others` is above zero.
+
+### Collapsing
+
+"Anna and 99 others liked your post": a type with a `Collapsed` template may be shown as one item.
+
+```csharp
+[Notification("liked", "Post liked", Icon = "like",
+    Template = "<b>{name}</b> liked your post",
+    Collapsed = "<b>{name}</b> and {others} others liked your post",
+    Link = "posts/{slug}")]
+public static partial class Liked;      // Create(name, slug): {others} is filled by the notifications plugin
+```
+
+A type without `Collapsed` is never collapsed. Two notifications may be collapsed only when they
+have the same type, the same receiving user and the same rendered link. Whether, within which time
+window, and when (on write or on read) is the notifications plugin's choice. The recommended way:
+collapse on write. Upsert the open unread item for (type, user, link) within a time window,
+increment `Others`, keep the latest values and time, and make it unseen again. The inbox stays
+small and the list query stays a plain page.
+
+### Audiences
+
+An audience is a named set of users, such as "every user with an active subscription", owned by the
+plugin that has the data. It streams user ids a page at a time, one query per page; asking "is this
+user a member?" user by user (a database call per user) is deliberately impossible.
+
+```csharp
+public static class SubscriptionAudiences
+{
+    public const string Active = "subscriptions.active";     // lower-case, starting with the plugin's name
+}
+
+public sealed class ActiveSubscribersAudience(ISubscriptionRepository subscriptions) : INotificationAudience
+{
+    public string Key => SubscriptionAudiences.Active;
+
+    public async IAsyncEnumerable<Guid> UsersAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        Guid? after = null;
+        while (true)
+        {
+            var page = await subscriptions.ActiveUserIdsAsync(after, take: 1000, cancellationToken);   // WHERE UserId > @after ORDER BY UserId
+            foreach (var userId in page)
+                yield return userId;
+            if (page.Count < 1000)
+                yield break;
+            after = page[^1];
+        }
+    }
+}
+
+services.TryAddEnumerable(ServiceDescriptor.Scoped<INotificationAudience, ActiveSubscribersAudience>());
+```
+
+`BroadcastAsync(message, SubscriptionAudiences.Active)` returns once it is accepted; an unknown key
+fails at once. The notifications plugin finds the audience with `NotificationAudiences` (which fails
+at startup on a duplicate key), streams it in the background, and filters each batch by the users'
+settings; combining an audience with its own preferences is its job too. The audience may cache.
 
 ### Live changes
 
