@@ -257,7 +257,7 @@ does not compile. It also writes the assembly's `INotificationCatalog` and an in
 | collapsed template | optional; the template's placeholders plus the reserved `{count}` and `{others}` | 500 |
 | link | required; a relative path with named placeholders, no scheme or host | 200 |
 | icon | the badge on the image, e.g. `like`; same characters as a name | 32 |
-| lifetime | a whole number and `m`, `h` or `d`, e.g. `"12h"`, `"7d"`; 1 minute to 365 days; inherited from groups | |
+| lifetime | a whole number and `m`, `h` or `d`, e.g. `"12h"`, `"7d"`; 1 minute to 365 days. Null means never (the default). Left out: inherited from the group; `Lifetime = null` written out: never, even when the group has one | |
 | a value in a send | plain text; a longer one throws in the constructor | 256 |
 | the extra line of a send | plain text | 64 |
 
@@ -299,16 +299,43 @@ public static partial class Important
 
 ### Send
 
-```csharp
-var liked = new ObservationNotifications.Liked(name: "Anna", observation: "Gas", slug: "gas-1")
-{
-    Image = anna.AvatarUrl,         // the avatar or a photo; the type's icon is the badge on it
-    Extra = "1 reaction",           // an optional short line
-};
+The methods take only whom to and what. Everything optional is an init property of the
+notification.
 
-await notifications.SendAsync(author, liked);                         // one recipient
-await notifications.SendAsync([author, coAuthor, Owner.Project(id)], liked);   // several; a user reached twice gets it once
+```csharp
+// The minimal send.
+var liked = new ObservationNotifications.Liked("Anna", "Gas", "gas-1");
+await notifications.SendAsync(author, liked);
+
+// Every option.
+await notifications.SendAsync(author, new ObservationNotifications.Liked(name: "Anna", observation: "Gas", slug: "gas-1")
+{
+    Image = anna.AvatarUrl,             // the avatar or a photo; the type's icon is the badge on it
+    Extra = "1 reaction",               // an optional short line
+    ActivityId = like.Id,               // once per recipient; WithdrawAsync(like.Id) removes it
+    Expires = TimeSpan.FromDays(3),     // or a date: Expires = sale.EndsAt; null: the definition's lifetime
+    OccurredAt = like.CreatedAt,        // when it happened, if it is sent later (a queued event)
+});
+
+await notifications.SendAsync([author, coAuthor, Owner.Project(id)], liked);           // several; a user reached twice gets it once
 await notifications.BroadcastAsync(new SystemNotifications.Maintenance(at: "02:00"));   // every user, by their settings
+```
+
+The whole surface:
+
+```csharp
+interface INotificationSender
+{
+    ValueTask SendAsync(Owner recipient, Notification notification, CancellationToken cancellationToken = default);
+    ValueTask SendAsync(IReadOnlyList<Owner> recipients, Notification notification, CancellationToken cancellationToken = default);
+}
+
+interface INotifications : INotificationSender
+{
+    ValueTask BroadcastAsync(Notification notification, CancellationToken cancellationToken = default);
+    ValueTask BroadcastAsync<TAudience>(CancellationToken cancellationToken = default) where TAudience : NotificationAudience;
+    ValueTask WithdrawAsync(Guid activityId, CancellationToken cancellationToken = default);
+}
 ```
 
 "Everyone" is only `BroadcastAsync`: an `Owner` is a struct whose default is `Owner.Empty`, so an
@@ -355,19 +382,43 @@ is on write: upsert the open unread item for (type, user, link) within a time wi
 `Count`, keep the latest values and time, and make it unseen again, so the inbox stays small and the
 list query stays a plain page.
 
-**Lifetime.** An item runs out at `ExpiresAt` (from `Lifetime`); the notifications plugin hides or
-deletes it.
-
-**Withdraw.** Fire and forget, matched by type and rendered link; the other values do not matter.
+**Expiry.** Nothing expires unless someone says so. A definition's `Lifetime` is null (never) by
+default; left out it is inherited from the group, written out as `Lifetime = null` it turns an
+inherited one off. A send's `Expires` overrides it, as a duration or a date; the notifications plugin
+makes it an absolute UTC date when it receives the notification, and hides or deletes the item at
+`ExpiresAt`.
 
 ```csharp
-await notifications.WithdrawAsync(author, new ObservationNotifications.Liked("Anna", "Gas", "gas-1"));   // Anna unliked
-await notifications.WithdrawAsync(new ObservationNotifications.Liked("", "", "gas-1"));                // the observation is gone: from everyone
+[NotificationGroup("sale", "Sales", Lifetime = "30d")]
+public static partial class SaleNotifications
+{
+    [Notification("started", "Sale started", Template = "{name} started", Link = "sales/{slug}")]
+    public sealed partial class Started;           // inherits 30 days
+
+    [Notification("reminder", "Sale reminder", Lifetime = "12h", Template = "{name} ends soon", Link = "sales/{slug}")]
+    public sealed partial class Reminder;          // overrides: 12 hours
+
+    [Notification("receipt", "Receipt", Lifetime = null, Template = "Receipt for {name}", Link = "orders/{slug}")]
+    public sealed partial class Receipt;           // explicit null: never
+}
+
+new SaleNotifications.Started("Winter sale", "winter") { Expires = TimeSpan.FromDays(3) };   // three days after it is received
+new SaleNotifications.Started("Winter sale", "winter") { Expires = sale.EndsAt };            // at the end of the sale
 ```
 
-A collapsed item counts one fewer, or goes when it stood for one. Withdraw what no longer makes
-sense (a deleted comment, an unlike); never security or billing notifications, which record what
-happened. For an expired or withdrawn notification the notifications plugin also clears the user's
+**Withdraw.** Fire and forget, by the activity id the notifications were sent with: every
+notification sent with it goes, from every recipient.
+
+```csharp
+await notifications.WithdrawAsync(like.Id);     // Anna unliked
+```
+
+A notification sent without an `ActivityId` cannot be withdrawn. The same id also makes a send
+happen once per recipient: a user who already has it does not get it again, so a retried event
+handler is harmless. Use the id the cause already has (a like's, a comment's); random GUIDs have
+122 random bits, so two causes never share one. A collapsed item counts one fewer, or goes when it
+stood for one. Withdraw what no longer makes sense (a deleted comment, an unlike); never security
+or billing notifications, which record what happened. For an expired or withdrawn notification the notifications plugin also clears the user's
 devices: a silent push or the app's next sync makes the app delete the delivered notification (iOS
 `removeDeliveredNotifications`, Android `NotificationManager.cancel`), and a push not yet delivered
 is stopped by the push service's expiry (APNs expiration, FCM TTL).
@@ -447,7 +498,12 @@ internal sealed class ObservationLikedHandler(INotifications notifications) : IE
     public async Task HandleAsync(ObservationLikedEvent data, CancellationToken cancellationToken)
         => await notifications.SendAsync(
             Owner.User(data.AuthorId),
-            new ObservationNotifications.Liked(name: data.UserName, observation: data.Name, slug: data.Slug) { Image = data.UserAvatar, OccurredAt = data.LikedAt },
+            new ObservationNotifications.Liked(name: data.UserName, observation: data.Name, slug: data.Slug)
+            {
+                Image = data.UserAvatar,
+                ActivityId = data.LikeId,       // a retried handler sends nothing twice; the unlike handler withdraws it
+                OccurredAt = data.LikedAt,
+            },
             cancellationToken);
 }
 
