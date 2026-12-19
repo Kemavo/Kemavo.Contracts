@@ -257,7 +257,7 @@ does not compile. It also writes the assembly's `INotificationCatalog` and an in
 | collapsed template | optional; the template's placeholders plus the reserved `{count}` and `{others}` | 500 |
 | link | required; a relative path with named placeholders, no scheme or host | 200 |
 | icon | the badge on the image, e.g. `like`; same characters as a name | 32 |
-| lifetime | a whole number and `m`, `h` or `d`, e.g. `"12h"`, `"7d"`; 1 minute to 365 days. Null means never (the default). Left out: inherited from the group; `Lifetime = null` written out: never, even when the group has one | |
+| lifetime | a string (C# attributes cannot hold a `TimeSpan`: only constants, strings, enums, `Type` and arrays): a whole number and `m`, `h` or `d`, e.g. `"90m"`, `"12h"`, `"30d"`; 1 minute to 365 days, a bad value is a compile error (KN0015). Null means never (the default). Left out: inherited from the group; `Lifetime = null` written out: never, even when the group has one | |
 | a value in a send | plain text; a longer one throws in the constructor | 256 |
 | the extra line of a send | plain text | 64 |
 
@@ -314,7 +314,7 @@ await notifications.SendAsync(author, new ObservationNotifications.Liked(name: "
     Extra = "1 reaction",               // an optional short line
     ActivityId = like.Id,               // once per recipient; WithdrawAsync(like.Id) removes it
     Expires = TimeSpan.FromDays(3),     // or a date: Expires = sale.EndsAt; null: the definition's lifetime
-    OccurredAt = like.CreatedAt,        // when it happened, if it is sent later (a queued event)
+    OccurredAt = like.CreatedAt,        // defaults to now; earlier backdates it, later schedules it
 });
 
 await notifications.SendAsync([author, coAuthor, Owner.Project(id)], liked);           // several; a user reached twice gets it once
@@ -385,8 +385,14 @@ list query stays a plain page.
 **Expiry.** Nothing expires unless someone says so. A definition's `Lifetime` is null (never) by
 default; left out it is inherited from the group, written out as `Lifetime = null` it turns an
 inherited one off. A send's `Expires` overrides it, as a duration or a date; the notifications plugin
-makes it an absolute UTC date when it receives the notification, and hides or deletes the item at
-`ExpiresAt`.
+makes it an absolute UTC date, counting a duration from `OccurredAt`, and hides or deletes the item at
+`ExpiresAt`. A duration is at most 365 days, and so is a date after `OccurredAt`; a date in the past
+means already expired, and the notifications plugin drops the notification.
+
+**Retention.** No lifetime means the notification does not expire on its own; the notifications
+plugin still deletes old ones, as large services do (GitHub deletes inbox notifications after about
+five months unless saved). Recommended default, configurable: read items after 90 days, every item
+after 365 days.
 
 ```csharp
 [NotificationGroup("sale", "Sales", Lifetime = "30d")]
@@ -442,6 +448,9 @@ public sealed record InboxItem(
     Url Link, Url Image, string? Extra, Owner Recipient,
     DateTime FirstAt, DateTime OccurredAt, DateTime? ExpiresAt, DateTime? SeenAt, DateTime? ReadAt);
 ```
+
+Paging: `before` names an item, and the plugin pages by (`OccurredAt` descending, `Id`) from that
+item's position, because a collapsed item moves to the top when another notification joins it.
 
 ### Live changes
 
