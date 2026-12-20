@@ -87,6 +87,9 @@ public sealed record NotificationMessage
 	/// <summary>When it runs out, UTC (<see cref="Notification.Expires"/> made absolute); null: the definition's lifetime applies.</summary>
 	public DateTime? ExpiresAt { get; init; }
 
+	/// <summary>How pressing it is: the send's <see cref="Notification.Priority"/>, else the type's.</summary>
+	public NotificationPriority Priority { get; init; }
+
 	/// <summary>When it happened, UTC; a future time schedules it. See <see cref="Notification.OccurredAt"/>.</summary>
 	public DateTime OccurredAt { get; }
 }

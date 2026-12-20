@@ -257,6 +257,7 @@ does not compile. It also writes the assembly's `INotificationCatalog` and an in
 | collapsed template | optional; the template's placeholders plus the reserved `{count}` and `{others}` | 500 |
 | link | required; a relative path with named placeholders, no scheme or host | 200 |
 | icon | the badge on the image, e.g. `like`; same characters as a name | 32 |
+| priority | `NotificationPriority`: `Normal` (default), `Low` or `Urgent`; inherited from groups, a notification or a send may override it | |
 | lifetime | a string (C# attributes cannot hold a `TimeSpan`: only constants, strings, enums, `Type` and arrays): a whole number and `m`, `h` or `d`, e.g. `"90m"`, `"12h"`, `"30d"`; 1 minute to 365 days, a bad value is a compile error (KN0015). Null means never (the default). Left out: inherited from the group; `Lifetime = null` written out: never, even when the group has one | |
 | a value in a send | plain text; a longer one throws in the constructor | 256 |
 | the extra line of a send | plain text | 64 |
@@ -268,7 +269,8 @@ audience it cannot register (KN0004), a missing title, template or link (KN0005)
 characters (KN0006), an unknown channel flag (KN0007), a text over its limit (KN0008), a bad
 placeholder (KN0010), a link that is not relative (KN0011), a bad icon (KN0012), a collapsed
 template with a placeholder the template lacks (KN0013), `{count}` or `{others}` in a template or
-link (KN0014) and a bad lifetime (KN0015). `Order` orders the settings; the bell lists by time.
+link (KN0014), a bad lifetime (KN0015) and an unknown priority (KN0016). `Order` orders the settings;
+the bell lists by time.
 
 ### Channels
 
@@ -297,6 +299,30 @@ public static partial class Important
 }
 ```
 
+### Priority
+
+`Priority` on a group or a notification (inherited level by level, like `Lifetime`) states how
+pressing it is; a send may override it with its own `Priority`. The contract states intent: the
+delays and the batching are the notifications plugin's configuration.
+
+| priority | for | what the notifications plugin does |
+|---|---|---|
+| `Urgent` | security, "your subscription expires today", a failed payment | every enabled channel at once, no batching or delay; marked urgent in the bell; push as iOS `time-sensitive`, APNs priority 10, FCM `high`, Web Push `Urgency: high` |
+| `Normal` (default) | social activity, likes, comments, observation events | the bell at once; push after a short delay, so collapsed activity goes as one push ("Anna and 5 others"); e-mail only if still unseen after a while; iOS `active`, APNs 10 (5 when batched), FCM `normal`, Web Push `normal` |
+| `Low` | digests, tips, news that is not time-bound | the bell at once; push delivered quietly (iOS `passive`, APNs 5, FCM `normal`, Web Push `low`); e-mail only in a digest |
+
+"Bell only" is a channel choice (`Channels = NotificationChannels.Inbox`), not a priority: the two do
+not overlap.
+
+```csharp
+[NotificationGroup("security", "Security", Priority = NotificationPriority.Urgent)]
+public static partial class SecurityNotifications
+{
+    [Notification("sign-in", "New sign-in", Template = "New sign-in from {device}", Link = "account/sessions")]
+    public sealed partial class SignIn;     // Urgent, from the group
+}
+```
+
 ### Send
 
 The methods take only whom to and what. Everything optional is an init property of the
@@ -313,6 +339,7 @@ await notifications.SendAsync(author, new ObservationNotifications.Liked(name: "
     Image = anna.AvatarUrl,             // the avatar or a photo; the type's icon is the badge on it
     Extra = "1 reaction",               // an optional short line
     ActivityId = like.Id,               // once per recipient; WithdrawAsync(like.Id) removes it
+    Priority = NotificationPriority.Urgent,   // null: the definition's priority
     Expires = TimeSpan.FromDays(3),     // or a date: Expires = sale.EndsAt; null: the definition's lifetime
     OccurredAt = like.CreatedAt,        // defaults to now; earlier backdates it, later schedules it
 });
@@ -442,7 +469,7 @@ await inbox.MarkAllReadAsync(userId);
 
 ```csharp
 public sealed record InboxItem(
-    Guid Id, string Type, string Group, string? Icon,
+    Guid Id, string Type, string Group, string? Icon, NotificationPriority Priority,
     string Template, string? Collapsed, int Count,              // text: Collapsed when Count > 1
     IReadOnlyDictionary<string, string> Values,                 // plain text, HTML-encode on display
     Url Link, Url Image, string? Extra, Owner Recipient,

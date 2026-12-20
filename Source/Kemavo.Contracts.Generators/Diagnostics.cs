@@ -97,6 +97,12 @@ namespace Kemavo.Contracts.Generators
 			"'{0}' is not a valid lifetime for '{1}': a whole number and m, h or d, from 1 minute to 365 days, for example '30m', '12h' or '7d'",
 			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+		public static readonly DiagnosticDescriptor UnknownPriority = new(
+			"KN0016",
+			"Unknown notification priority",
+			"{0} is not a NotificationPriority value for '{1}'; use Normal, Low or Urgent",
+			Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
 		public static DiagnosticDescriptor ById(string id) => id switch
 		{
 			"KN0001" => InvalidName,

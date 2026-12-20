@@ -360,6 +360,33 @@ public sealed class NotificationGeneratorTests
 		Assert.Empty(result.CompilationErrors);
 	}
 
+	[Fact]
+	public void A_written_priority_is_emitted_and_an_omitted_one_inherits()
+	{
+		var result = Run(Usings + """
+			[NotificationGroup("a", "A", Priority = NotificationPriority.Urgent)]
+			public static partial class A
+			{
+				[Notification("low", "Low", Priority = NotificationPriority.Low, Template = "Low", Link = "low")] public sealed partial class Low;
+				[Notification("inherited", "Inherited", Template = "Inherited", Link = "inherited")] public sealed partial class Inherited;
+			}
+			""");
+		var source = result.Source("Plugin.A.g.cs");
+
+		Assert.Empty(result.GeneratorDiagnostics);
+		Assert.Empty(result.CompilationErrors);
+		Assert.Contains("priority: global::Kemavo.Contracts.Notifications.NotificationPriority.Urgent", source);
+		Assert.Contains("priority: global::Kemavo.Contracts.Notifications.NotificationPriority.Low", source);
+		Assert.DoesNotContain("priority", source.Substring(source.IndexOf("class Inherited", StringComparison.Ordinal)));
+	}
+
+	[Fact]
+	public void KN0016_an_unknown_priority()
+	{
+		Assert.Equal(["KN0016"], Run(Usings + """[NotificationGroup("a", "A", Priority = (NotificationPriority)5)] public static partial class A { }""").Ids);
+		Assert.Equal(["KN0016"], Run(Group("""[Notification("b", "B", Priority = (NotificationPriority)(-1), Template = "B", Link = "b")] public sealed partial class B;""")).Ids);
+	}
+
 	// ------------------------------------------------------------ harness
 
 	private sealed record Result(ImmutableArray<Diagnostic> GeneratorDiagnostics, ImmutableArray<Diagnostic> CompilationErrors, GeneratorRunResult Run)

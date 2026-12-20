@@ -22,6 +22,7 @@ public sealed class NotificationGroup
 	/// <param name="locked">Channels taken out of the configurable ones here and below.</param>
 	/// <param name="lifetime">How long its notifications stay, for example <c>"7d"</c>; null for never (when <paramref name="inheritLifetime"/> is false).</param>
 	/// <param name="inheritLifetime">True: <paramref name="lifetime"/> was not given, take the parent's. False: use <paramref name="lifetime"/>, null included.</param>
+	/// <param name="priority">How pressing its notifications are; null inherits from <paramref name="parent"/> (at the top, <see cref="NotificationPriority.Normal"/>).</param>
 	/// <param name="order">Position among the groups with the same parent in the settings.</param>
 	/// <param name="declaration">Where it is declared, for error messages, for example <c>"Plugin.ObservationNotifications (Plugin)"</c>.</param>
 	/// <exception cref="ArgumentException">A name or text is not valid or too long (<see cref="NotificationLimits"/>).</exception>
@@ -35,6 +36,7 @@ public sealed class NotificationGroup
 		NotificationChannels locked = NotificationChannels.None,
 		string? lifetime = null,
 		bool inheritLifetime = true,
+		NotificationPriority? priority = null,
 		int order = 0,
 		string? declaration = null)
 	{
@@ -45,6 +47,7 @@ public sealed class NotificationGroup
 		Key = NotificationKey.Join(parent?.Key, name);
 		Order = order;
 		Lifetime = inheritLifetime && lifetime is null ? parent?.Lifetime : NotificationLifetime.Parse(lifetime, nameof(lifetime));
+		Priority = NotificationRules.ValidPriority(priority, nameof(priority)) ?? parent?.Priority ?? NotificationPriority.Normal;
 		Declaration = string.IsNullOrWhiteSpace(declaration) ? Key : declaration;
 		(Channels, Configurable) = NotificationRules.Inherit(
 			parent?.Channels ?? NotificationRules.DefaultChannels,
@@ -72,6 +75,9 @@ public sealed class NotificationGroup
 
 	/// <summary>How long the notifications beneath stay unless they set their own, after inheritance; null for never.</summary>
 	public TimeSpan? Lifetime { get; }
+
+	/// <summary>How pressing the notifications beneath are unless they set their own, after inheritance.</summary>
+	public NotificationPriority Priority { get; }
 
 	/// <summary>The channels on by default beneath this group, after inheritance.</summary>
 	public NotificationChannels Channels { get; }

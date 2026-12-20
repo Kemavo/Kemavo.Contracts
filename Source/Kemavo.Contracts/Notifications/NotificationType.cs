@@ -38,6 +38,7 @@ public sealed class NotificationType
 	/// <param name="description">An optional sentence for the settings, in English (a translation key).</param>
 	/// <param name="lifetime">How long it stays, for example <c>"7d"</c>; null for never (when <paramref name="inheritLifetime"/> is false).</param>
 	/// <param name="inheritLifetime">True: <paramref name="lifetime"/> was not given, take the group's. False: use <paramref name="lifetime"/>, null included.</param>
+	/// <param name="priority">How pressing it is; null inherits from <paramref name="group"/>.</param>
 	/// <param name="channels">On by default; null inherits from <paramref name="group"/>.</param>
 	/// <param name="configurable">The channels the user may change; null inherits from <paramref name="group"/>.</param>
 	/// <param name="locked">Channels taken out of the configurable ones.</param>
@@ -60,6 +61,7 @@ public sealed class NotificationType
 		string? description = null,
 		string? lifetime = null,
 		bool inheritLifetime = true,
+		NotificationPriority? priority = null,
 		NotificationChannels? channels = null,
 		NotificationChannels? configurable = null,
 		NotificationChannels locked = NotificationChannels.None,
@@ -76,6 +78,7 @@ public sealed class NotificationType
 		Icon = string.IsNullOrWhiteSpace(icon) ? null : NotificationKey.ValidateName(icon, nameof(icon), NotificationLimits.Icon);
 		Description = NotificationKey.ValidateOptionalText(description, NotificationLimits.Description, nameof(description));
 		Lifetime = inheritLifetime && lifetime is null ? group.Lifetime : NotificationLifetime.Parse(lifetime, nameof(lifetime));
+		Priority = NotificationRules.ValidPriority(priority, nameof(priority)) ?? group.Priority;
 
 		var placeholders = new List<string>();
 		NotificationTemplate.Placeholders(template, placeholders, nameof(template));
@@ -148,6 +151,12 @@ public sealed class NotificationType
 	/// out the notifications plugin hides or deletes it, and clears it from the user's devices.
 	/// </summary>
 	public TimeSpan? Lifetime { get; }
+
+	/// <summary>
+	/// How pressing it is: its own, else its group's (inherited level by level), at the top
+	/// <see cref="NotificationPriority.Normal"/>. A send's <see cref="Notification.Priority"/> overrides it.
+	/// </summary>
+	public NotificationPriority Priority { get; }
 
 	/// <summary>
 	/// The names of the placeholders of <see cref="Template"/> and then <see cref="Link"/>, each once, in

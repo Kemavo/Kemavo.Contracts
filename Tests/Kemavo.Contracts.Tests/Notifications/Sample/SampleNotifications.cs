@@ -47,8 +47,8 @@ public static partial class ObservationNotifications
 			Template = "Observation <b>{name}</b> was closed", Link = "observations/{slug}")]
 		public sealed partial class Closed;
 
-		// Override: allows push again here, and makes the e-mail required.
-		[Notification("deleted", "Observation deleted",
+		// Override: allows push again here, makes the e-mail required, and is urgent.
+		[Notification("deleted", "Observation deleted", Priority = NotificationPriority.Urgent,
 			Channels = NotificationChannels.Inbox | NotificationChannels.Credential,
 			Configurable = NotificationChannels.Inbox | NotificationChannels.Push,
 			Template = "Observation <b>{name}</b> was deleted", Link = "observations")]
@@ -56,7 +56,7 @@ public static partial class ObservationNotifications
 	}
 
 	// Order 0: listed before Important although declared after it.
-	[NotificationGroup("digest", "Digests")]
+	[NotificationGroup("digest", "Digests", Priority = NotificationPriority.Low)]
 	public static partial class Digest
 	{
 		// Nothing on by default; only an e-mail the user may turn on. A keyword as a placeholder.
@@ -67,7 +67,7 @@ public static partial class ObservationNotifications
 }
 
 // Nothing configurable: everything required.
-[NotificationGroup("security", "Security",
+[NotificationGroup("security", "Security", Priority = NotificationPriority.Urgent,
 	Channels = NotificationChannels.Inbox | NotificationChannels.Credential, Configurable = NotificationChannels.None)]
 internal static partial class SecurityNotifications
 {

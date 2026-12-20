@@ -115,6 +115,7 @@ namespace Kemavo.Contracts.Generators
 				NullableInt(named, "Locked") ?? 0,
 				String(named, "Lifetime"),
 				named.ContainsKey("Lifetime"),
+				NullableInt(named, "Priority"),
 				NullableInt(named, "Order") ?? 0,
 				location,
 				problems.Count == 0,
@@ -158,6 +159,7 @@ namespace Kemavo.Contracts.Generators
 				String(named, "Description"),
 				String(named, "Lifetime"),
 				named.ContainsKey("Lifetime"),
+				NullableInt(named, "Priority"),
 				NullableInt(named, "Channels"),
 				NullableInt(named, "Configurable"),
 				NullableInt(named, "Locked") ?? 0,
@@ -309,6 +311,7 @@ namespace Kemavo.Contracts.Generators
 				CheckText(context, at, "description", group.Description, MaxDescription, key, required: false);
 				CheckChannels(context, at, key, group.Channels, group.Configurable, group.Locked);
 				CheckLifetime(context, at, group.Lifetime, key);
+				CheckPriority(context, at, group.Priority, key);
 				if (!used.Add(key))
 				{
 					var isTopLevel = group.ParentId is null || !byId.ContainsKey(group.ParentId);
@@ -335,6 +338,7 @@ namespace Kemavo.Contracts.Generators
 				CheckText(context, at, "collapsed template", notification.Collapsed, MaxTemplate, key, required: false);
 				CheckChannels(context, at, key, notification.Channels, notification.Configurable, notification.Locked);
 				CheckLifetime(context, at, notification.Lifetime, key);
+				CheckPriority(context, at, notification.Priority, key);
 
 				if (notification.Icon is not null && !IsValidName(notification.Icon, MaxIcon))
 					context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidIcon, at, notification.Icon, key));
@@ -375,6 +379,20 @@ namespace Kemavo.Contracts.Generators
 		}
 
 		private static bool IsReserved(string placeholder) => placeholder is Count or Others;
+
+		private static void CheckPriority(SourceProductionContext context, Location at, int? priority, string key)
+		{
+			if (priority is not null and not (0 or 1 or 2))
+				context.ReportDiagnostic(Diagnostic.Create(Diagnostics.UnknownPriority, at, priority.Value, key));
+		}
+
+		private static string Priority(int priority) => priority switch
+		{
+			0 => Ns + "NotificationPriority.Normal",
+			1 => Ns + "NotificationPriority.Low",
+			2 => Ns + "NotificationPriority.Urgent",
+			_ => "(" + Ns + "NotificationPriority)" + priority.ToString(CultureInfo.InvariantCulture),
+		};
 
 		/// <summary>The same rule as NotificationLifetime at run time: digits and m, h or d; 1 minute to 365 days.</summary>
 		private static void CheckLifetime(SourceProductionContext context, Location at, string? lifetime, string key)
@@ -634,6 +652,8 @@ namespace Kemavo.Contracts.Generators
 			sb.Append(indent).Append("\tlocked: ").Append(Channels(group.Locked)).AppendLine(",");
 			if (group.LifetimeSet)
 				sb.Append(indent).Append("\tlifetime: ").Append(LiteralOrNull(string.IsNullOrWhiteSpace(group.Lifetime) ? null : group.Lifetime)).AppendLine(", inheritLifetime: false,");
+			if (group.Priority is { } groupPriority)
+				sb.Append(indent).Append("\tpriority: ").Append(Priority(groupPriority)).AppendLine(",");
 			sb.Append(indent).Append("\torder: ").Append(group.Order.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
 			sb.Append(indent).Append("\tdeclaration: ").Append(Literal(group.Display + " (" + assembly.Name + ")")).AppendLine(");");
 			sb.AppendLine();
@@ -678,6 +698,8 @@ namespace Kemavo.Contracts.Generators
 			sb.Append(inner).Append("\tdescription: ").Append(LiteralOrNull(notification.Description)).AppendLine(",");
 			if (notification.LifetimeSet)
 				sb.Append(inner).Append("\tlifetime: ").Append(LiteralOrNull(string.IsNullOrWhiteSpace(notification.Lifetime) ? null : notification.Lifetime)).AppendLine(", inheritLifetime: false,");
+			if (notification.Priority is { } priority)
+				sb.Append(inner).Append("\tpriority: ").Append(Priority(priority)).AppendLine(",");
 			sb.Append(inner).Append("\tchannels: ").Append(Channels(notification.Channels)).AppendLine(",");
 			sb.Append(inner).Append("\tconfigurable: ").Append(Channels(notification.Configurable)).AppendLine(",");
 			sb.Append(inner).Append("\tlocked: ").Append(Channels(notification.Locked)).AppendLine(",");

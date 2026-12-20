@@ -70,6 +70,12 @@ public sealed class NotificationGroupAttribute(string name, string title) : Attr
 	/// </summary>
 	public string? Lifetime { get; set; }
 
+	/// <summary>
+	/// How pressing the notifications beneath are (<see cref="NotificationPriority"/>). Not written:
+	/// inherited; at the top, <see cref="NotificationPriority.Normal"/>.
+	/// </summary>
+	public NotificationPriority Priority { get; set; }
+
 	/// <summary>Channels taken out of <see cref="Configurable"/> here and below, so they stay at their default.</summary>
 	public NotificationChannels Locked { get; set; }
 

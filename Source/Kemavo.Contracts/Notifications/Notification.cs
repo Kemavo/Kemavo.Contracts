@@ -11,7 +11,7 @@ namespace Kemavo.Contracts.Notifications;
 /// await notifications.SendAsync(author, new ObservationNotifications.Liked(name: "Anna", observation: "Gas", slug: "gas-1"));
 /// </code>
 /// Everything optional is an init property: <see cref="Image"/>, <see cref="Extra"/>,
-/// <see cref="ActivityId"/>, <see cref="Expires"/> and <see cref="OccurredAt"/>. The methods of
+/// <see cref="ActivityId"/>, <see cref="Expires"/>, <see cref="Priority"/> and <see cref="OccurredAt"/>. The methods of
 /// <see cref="INotifications"/> take only whom to and what.
 /// </summary>
 /// <remarks>
@@ -113,6 +113,16 @@ public abstract class Notification
 	}
 
 	/// <summary>
+	/// How pressing this one is; null: the definition's <see cref="NotificationType.Priority"/>. Set it
+	/// when one send differs from the rest of its type, for example a reminder on the last day.
+	/// </summary>
+	public NotificationPriority? Priority
+	{
+		get;
+		init => field = NotificationRules.ValidPriority(value, nameof(Priority));
+	}
+
+	/// <summary>
 	/// When it happened, UTC: now, when the notification was created, unless set. A past time backdates
 	/// it (an event handled from a queue, an import), so the bell orders and dates it by the real time;
 	/// a future time schedules it: the notifications plugin shows it from then. A local time is
@@ -136,6 +146,7 @@ public abstract class Notification
 			Extra = Extra,
 			ActivityId = ActivityId,
 			ExpiresAt = Expires?.ResolveAt(OccurredAt),
+			Priority = Priority ?? Type.Priority,
 		};
 
 	/// <summary>The type's key and the link.</summary>

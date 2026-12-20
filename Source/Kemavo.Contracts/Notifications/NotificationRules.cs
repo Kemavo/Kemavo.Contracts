@@ -30,6 +30,13 @@ internal static class NotificationRules
 		return (channels ?? inheritedChannels, (configurable ?? inheritedConfigurable) & ~locked);
 	}
 
+	/// <summary><paramref name="priority"/>, or throws when it is not a <see cref="NotificationPriority"/> value.</summary>
+	/// <exception cref="ArgumentOutOfRangeException">An unknown value.</exception>
+	public static NotificationPriority? ValidPriority(NotificationPriority? priority, string parameterName)
+		=> priority is null or NotificationPriority.Normal or NotificationPriority.Low or NotificationPriority.Urgent
+			? priority
+			: throw new ArgumentOutOfRangeException(parameterName, priority, "Unknown notification priority.");
+
 	private static void ThrowIfUnknown(NotificationChannels value, string parameterName)
 	{
 		if ((value & ~Known) != 0)

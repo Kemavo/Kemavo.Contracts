@@ -76,6 +76,30 @@ public sealed class GeneratedDefinitionTests
 	}
 
 	[Fact]
+	public void Priorities_are_inherited_level_by_level_and_may_be_overridden()
+	{
+		// nothing written anywhere: Normal
+		Assert.Equal(NotificationPriority.Normal, ObservationNotifications.Group.Priority);
+		Assert.Equal(NotificationPriority.Normal, ObservationNotifications.Important.Opened.Definition.Priority);
+		// inherited from the group
+		Assert.Equal(NotificationPriority.Low, ObservationNotifications.Digest.Weekly.Definition.Priority);
+		Assert.Equal(NotificationPriority.Urgent, SecurityNotifications.SignIn.Definition.Priority);
+		// overridden on the notification
+		Assert.Equal(NotificationPriority.Urgent, ObservationNotifications.Important.Deleted.Definition.Priority);
+	}
+
+	[Fact]
+	public void A_send_may_override_the_priority_and_the_message_carries_the_result()
+	{
+		var weekly = new ObservationNotifications.Digest.Weekly(total: "3", @event: "Gas");
+
+		Assert.Null(weekly.Priority);
+		Assert.Equal(NotificationPriority.Low, weekly.ToMessage().Priority);
+		Assert.Equal(NotificationPriority.Urgent, new ObservationNotifications.Digest.Weekly(total: "3", @event: "Gas") { Priority = NotificationPriority.Urgent }.ToMessage().Priority);
+		Assert.Throws<ArgumentOutOfRangeException>(() => new ObservationNotifications.Digest.Weekly(total: "3", @event: "Gas") { Priority = (NotificationPriority)7 });
+	}
+
+	[Fact]
 	public void A_notification_is_built_with_new_by_position_or_by_name()
 	{
 		var byPosition = new ObservationNotifications.Important.Opened("Gas", "opened", "gas 1");

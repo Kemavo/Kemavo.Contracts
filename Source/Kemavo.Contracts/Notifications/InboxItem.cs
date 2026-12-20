@@ -22,6 +22,7 @@ namespace Kemavo.Contracts.Notifications;
 /// <param name="Type">The key of its type, for example <c>observation.liked</c>.</param>
 /// <param name="Group">The key of the type's group, for example <c>observation</c>.</param>
 /// <param name="Icon">The badge on the image, for example <c>like</c>; null for none.</param>
+/// <param name="Priority">How pressing it is; show <see cref="NotificationPriority.Urgent"/> as urgent.</param>
 /// <param name="Template">The text as a translation key with named placeholders; trusted HTML.</param>
 /// <param name="Collapsed">The text when several notifications are shown as one, with <c>{count}</c> and <c>{others}</c>; null when the type is never collapsed.</param>
 /// <param name="Count">How many notifications this item stands for: 1, or more when collapsed.</param>
@@ -43,6 +44,7 @@ public sealed record InboxItem(
 	string Type,
 	string Group,
 	string? Icon,
+	NotificationPriority Priority,
 	string Template,
 	string? Collapsed,
 	int Count,

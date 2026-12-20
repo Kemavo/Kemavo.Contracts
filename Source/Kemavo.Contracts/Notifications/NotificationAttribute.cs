@@ -87,6 +87,9 @@ public sealed class NotificationAttribute(string name, string title) : Attribute
 	/// </summary>
 	public string? Lifetime { get; set; }
 
+	/// <summary>How pressing it is (<see cref="NotificationPriority"/>). Not written: the group's. A send may override it.</summary>
+	public NotificationPriority Priority { get; set; }
+
 	/// <summary>The channels on by default. Not set: the group's.</summary>
 	public NotificationChannels Channels { get; set; }
 

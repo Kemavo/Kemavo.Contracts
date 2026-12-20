@@ -217,6 +217,23 @@ public sealed class NotificationDefinitionTests
 		Assert.Equal(TimeSpan.FromDays(1), new NotificationType(off, "d", "D", "D", "d", lifetime: "1d", inheritLifetime: false).Lifetime);
 	}
 
+	// ------------------------------------------------------------ priority
+
+	[Fact]
+	public void Priority_is_inherited_over_three_levels_and_may_be_overridden()
+	{
+		var grandparent = new NotificationGroup(null, "g", "G", priority: NotificationPriority.Low);
+		var parent = new NotificationGroup(grandparent, "p", "P");
+		var urgent = new NotificationGroup(parent, "u", "U", priority: NotificationPriority.Urgent);
+
+		Assert.Equal(NotificationPriority.Normal, Root.Priority);
+		Assert.Equal(NotificationPriority.Low, parent.Priority);
+		Assert.Equal(NotificationPriority.Low, new NotificationType(parent, "a", "A", "A", "a").Priority);
+		Assert.Equal(NotificationPriority.Normal, new NotificationType(parent, "b", "B", "B", "b", priority: NotificationPriority.Normal).Priority);
+		Assert.Equal(NotificationPriority.Urgent, new NotificationType(urgent, "c", "C", "C", "c").Priority);
+		Assert.Throws<ArgumentOutOfRangeException>(() => new NotificationGroup(null, "x", "X", priority: (NotificationPriority)3));
+	}
+
 	// ------------------------------------------------------------ rendering the link
 
 	[Fact]
